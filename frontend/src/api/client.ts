@@ -6,6 +6,13 @@ import type {
   PreferenceParseResult,
   UploadResponse,
 } from '../types'
+import {
+  fromBackendOptimize,
+  fromBackendTimetable,
+  toBackendTimetable,
+  type BackendOptimizeResponse,
+  type BackendTimetable,
+} from './adapter'
 import { mockCourses, mockOptimize, mockParsePreferences, mockUpload } from './mock'
 
 // Mỗi nhóm API có cờ mock riêng vì backend xong từng phần một:
@@ -23,8 +30,21 @@ const MOCK_OPTIMIZE = flag('VITE_MOCK_OPTIMIZE')
 // Backend gắn router với prefix settings.API_PREFIX = "/api" (backend/app/config.py)
 const PREFIX: string = import.meta.env.VITE_API_PREFIX ?? '/api'
 
-const api = axios.create({ baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000' })
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000',
+  timeout: 90_000, // Render gói miễn phí "ngủ", lần gọi đầu có thể mất 30-60 giây
+})
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+interface BackendUploadResponse {
+  file_id: string
+  status: string
+  sheet?: string
+  header_row?: number
+  headers: string[]
+  mapping: Record<string, string | null>
+  preview: (Record<string, unknown> | unknown[])[]
+}
 
 export async function uploadFile(file: File): Promise<UploadResponse> {
   if (MOCK_UPLOAD) {
@@ -33,18 +53,37 @@ export async function uploadFile(file: File): Promise<UploadResponse> {
   }
   const fd = new FormData()
   fd.append('file', file)
-  return (await api.post(`${PREFIX}/upload`, fd)).data
+  const d = (await api.post<BackendUploadResponse>(`${PREFIX}/upload`, fd)).data
+  const allHeaders = d.headers ?? []
+  const keep = allHeaders.map((h, i) => (h ? i : -1)).filter((i) => i >= 0)
+  const headers = keep.map((i) => allHeaders[i])
+  // Backend trả preview là mảng các dòng (cùng thứ tự với headers); bỏ các cột có tiêu đề trống
+  const preview = (d.preview ?? []).map((row) =>
+    Array.isArray(row)
+      ? keep.map((i) => (row[i] == null ? '' : String(row[i])))
+      : headers.map((h) => {
+          const v = (row as Record<string, unknown>)[h]
+          return v == null ? '' : String(v)
+        }),
+  )
+  return { file_id: d.file_id, sheet: d.sheet, header_row: d.header_row, headers, mapping: d.mapping, preview }
 }
 
 export async function confirmMapping(
   file_id: string,
   mapping: Record<string, string | null>,
+  opts?: { sheet?: string; header_row?: number },
 ): Promise<{ courses: Course[] }> {
   if (MOCK_UPLOAD) {
     await sleep(600)
     return { courses: mockCourses }
   }
-  return (await api.post(`${PREFIX}/upload/confirm`, { file_id, mapping })).data
+  // ConfirmRequest (extra="forbid"): file_id, mapping, semester?, sheet_name?, header_row?
+  const body: Record<string, unknown> = { file_id, mapping }
+  if (opts?.sheet) body.sheet_name = opts.sheet
+  if (opts?.header_row != null) body.header_row = opts.header_row
+  const res = await api.post<{ timetable: BackendTimetable }>(`${PREFIX}/upload/confirm`, body)
+  return { courses: fromBackendTimetable(res.data.timetable) }
 }
 
 /**
@@ -81,11 +120,19 @@ export async function parsePreferences(text: string, courses: Course[]): Promise
 export async function optimize(
   course_ids: string[],
   constraints: OptimizerConstraints,
-  courses: Course[], // chỉ dùng cho bản mock
+  courses: Course[],
 ): Promise<OptimizeResponse> {
   if (MOCK_OPTIMIZE) {
     await sleep(800)
     return mockOptimize(course_ids, courses)
   }
-  return (await api.post(`${PREFIX}/optimize`, { course_ids, constraints })).data
+  // Backend (OptimizeRequest, extra="forbid") cần kèm cả bảng TKB, không chỉ course_ids
+  const body = {
+    timetable: toBackendTimetable(courses, course_ids),
+    course_ids,
+    constraints,
+    top_k: 3,
+  }
+  const res = await api.post<BackendOptimizeResponse>(`${PREFIX}/optimize`, body)
+  return fromBackendOptimize(res.data)
 }

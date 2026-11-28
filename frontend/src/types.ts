@@ -27,6 +27,7 @@ export interface Course {
   course_name: string
   credits?: number
   classes: ClassGroup[]
+  time_unit?: 'period' | 'ca' | 'clock'
 }
 
 export interface UploadResponse {
@@ -34,6 +35,8 @@ export interface UploadResponse {
   headers: string[]
   mapping: Record<string, string | null>
   preview: string[][]
+  sheet?: string 
+  header_row?: number
 }
 
 // ===== Ràng buộc (khớp backend/app/schemas/constraints.py) =====
