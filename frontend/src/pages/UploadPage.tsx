@@ -39,7 +39,10 @@ export default function UploadPage() {
     setLoading(true)
     setError(null)
     try {
-      const { courses } = await confirmMapping(uploaded.file_id, mapping)
+            const { courses } = await confirmMapping(uploaded.file_id, mapping, {
+        sheet: uploaded.sheet,
+        header_row: uploaded.header_row,
+      })
       setUpload(uploaded.file_id)
       setCourses(courses)
       navigate('/plan')

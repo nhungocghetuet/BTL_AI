@@ -12,6 +12,12 @@ export function getErrorMessage(e: unknown, fallback: string): string {
     }
     const detail = (e.response.data as { detail?: unknown } | undefined)?.detail
     if (typeof detail === 'string' && detail) return detail
+    // Upload/confirm trả 422 với detail = { issues: [{ code, message }] }
+    if (detail && typeof detail === 'object' && !Array.isArray(detail) && 'issues' in detail) {
+      const issues = (detail as { issues?: { message?: string }[] }).issues ?? []
+      const msgs = issues.map((i) => i.message).filter(Boolean)
+      if (msgs.length) return msgs.slice(0, 3).join('; ')
+    }
     if (Array.isArray(detail)) {
       const msgs = detail
         .map((d) => (d && typeof d === 'object' && 'msg' in d ? String((d as { msg: unknown }).msg) : ''))
