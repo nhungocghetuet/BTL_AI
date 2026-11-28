@@ -133,24 +133,25 @@ def build_schedule_explanation(
             continue
         course_id = rule.course_id
         section = selected_sections[course_id]
-        meeting = section.meetings[0]
-        if not meeting_is_scheduled(meeting):
+        scheduled = [m for m in section.meetings if meeting_is_scheduled(m)]
+        if not scheduled:
             continue
 
-        matches = meeting_matches_target(meeting, rule.target)
+        matches = any(meeting_matches_target(m, rule.target) for m in scheduled)
         violated = (
             (rule.mode is PreferenceMode.PREFER and not matches)
             or (rule.mode is PreferenceMode.AVOID and matches)
         )
+        mode_label = "ưu tiên" if rule.mode is PreferenceMode.PREFER else "tránh"
         label = _target_label(rule.target)
         if violated:
             explanations.append(
-                f"Môn {section.course_name} không đáp ứng yêu cầu {rule.mode.value} "
+                f"Môn {section.course_name} không đáp ứng yêu cầu {mode_label} "
                 f"{label} (+{rule.weight} điểm phạt)."
             )
         else:
             explanations.append(
-                f"Môn {section.course_name} đáp ứng yêu cầu {rule.mode.value} "
+                f"Môn {section.course_name} đáp ứng yêu cầu {mode_label} "
                 f"{label}."
             )
 

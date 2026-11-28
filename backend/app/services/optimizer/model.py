@@ -189,14 +189,7 @@ def build_cp_model(
             raise ValueError(
                 f"Course rule references an unselected course: {rule.course_id}"
             )
-        if any(
-            len(section.meetings) != 1
-            for section in options_by_course[rule.course_id]
-        ):
-            raise ValueError(
-                f"Course-specific time rules currently require exactly one "
-                f"weekly meeting for course {rule.course_id}"
-            )
+
 
     for rule in constraints.hard_time_rules:
         expected_unit = _target_unit(rule.target)
@@ -270,13 +263,12 @@ def build_cp_model(
             if has_conflict:
                 model.add(option_vars[first_key] + option_vars[second_key] <= 1)
 
-    hard_days_off = {WEEKDAY_TO_INT[day.value] for day in constraints.hard_days_off}
+        hard_days_off = {WEEKDAY_TO_INT[day.value] for day in constraints.hard_days_off}
     for key, section in all_options:
         variable = option_vars[key]
-        for meeting in section.meetings:
-            if not meeting_is_scheduled(meeting):
-                continue
+        scheduled_meetings = [m for m in section.meetings if meeting_is_scheduled(m)]
 
+        for meeting in scheduled_meetings:
             if meeting.weekday.value in hard_days_off:
                 model.add(variable == 0)
 
@@ -287,18 +279,22 @@ def build_cp_model(
                 elif rule.mode is PreferenceMode.PREFER and not matches:
                     model.add(variable == 0)
 
+        # Yêu cầu bắt buộc theo môn: avoid = không buổi nào khớp,
+        # prefer = ít nhất một buổi khớp (môn có thể có nhiều buổi/tuần).
+        if scheduled_meetings:
             for rule in constraints.per_course:
                 if (
                     rule.strength is not ConstraintStrength.HARD
                     or rule.course_id != key[0]
                 ):
                     continue
-                matches = meeting_matches_target(meeting, rule.target)
-                if rule.mode is PreferenceMode.AVOID and matches:
+                matches_any = any(
+                    meeting_matches_target(m, rule.target) for m in scheduled_meetings
+                )
+                if rule.mode is PreferenceMode.AVOID and matches_any:
                     model.add(variable == 0)
-                elif rule.mode is PreferenceMode.PREFER and not matches:
+                elif rule.mode is PreferenceMode.PREFER and not matches_any:
                     model.add(variable == 0)
-
     for section_warnings in option_warnings.values():
         warnings.extend(section_warnings)
 

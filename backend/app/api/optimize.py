@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.constraints import OptimizerConstraints
 from app.schemas.timetable import SectionOption, TimetableData
 from app.services.optimizer.model import build_cp_model
+from app.services.optimizer.explanations import build_schedule_explanation
 from app.services.optimizer.topk import solve_top_k
 
 
@@ -25,6 +26,7 @@ class OptimizedSchedule(BaseModel):
     penalty: int | None
     selected_sections: list[SectionOption]
     warnings: list[str]
+    explanation: list[str] = Field(default_factory=list)
     solve_time_seconds: float
 
 
@@ -72,6 +74,7 @@ def optimize_timetable(request: OptimizeRequest) -> OptimizeResponse:
                 sections_by_key[key] for key in solution.selected_sections
             ],
             warnings=solution.warnings,
+                        explanation=build_schedule_explanation(context, solution),
             solve_time_seconds=solution.solve_time_seconds,
         )
         for solution in result.solutions
