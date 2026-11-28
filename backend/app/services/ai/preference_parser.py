@@ -63,25 +63,7 @@ async def parse_preferences(
                 message=f"Không tìm thấy môn học có mã {rule.course_id}.",
                 source_text=rule.course_id,
             )
-        elif course.weekly_meeting_count is None:
-            issue = PreferenceIssue(
-                code=IssueCode.AMBIGUOUS,
-                message=(
-                    f"Chưa xác định được số buổi mỗi tuần của môn "
-                    f"{course.course_name}."
-                ),
-                source_text=course.course_name,
-            )
-        elif course.weekly_meeting_count != 1:
-            issue = PreferenceIssue(
-                code=IssueCode.UNSUPPORTED,
-                message=(
-                    f"Yêu cầu theo môn hiện chỉ hỗ trợ môn có đúng một buổi "
-                    f"mỗi tuần; {course.course_name} có "
-                    f"{course.weekly_meeting_count} buổi."
-                ),
-                source_text=course.course_name,
-            )
+
 
         if issue is None:
             valid_rules.append(rule)

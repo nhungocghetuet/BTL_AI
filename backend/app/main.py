@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.preferences import router as preferences_router
+from app.api.optimize import router as optimize_router
 from app.api.upload import router as upload_router
 from app.config import settings
 from app.db.session import init_db
@@ -19,7 +20,7 @@ from app.db.session import init_db
 async def lifespan(_app: FastAPI):
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     init_db()
-    yield
+    yield 
 
 
 # ---------- Khởi tạo ứng dụng ----------
@@ -48,6 +49,7 @@ app.add_middleware(
 
 app.include_router(preferences_router)
 app.include_router(upload_router)
+app.include_router(optimize_router, prefix=settings.API_PREFIX)
 
 # ---------- Route hệ thống ----------
 @app.get("/", tags=["System"], summary="Kiểm tra trạng thái server")

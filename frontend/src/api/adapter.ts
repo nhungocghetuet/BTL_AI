@@ -36,6 +36,7 @@ interface BackendSchedule {
   penalty: number | null
   selected_sections: BackendSection[]
   warnings: string[]
+  explanation?: string[]
   solve_time_seconds: number
 }
 export interface BackendOptimizeResponse {
@@ -125,7 +126,7 @@ export function fromBackendOptimize(r: BackendOptimizeResponse): OptimizeRespons
       score: sch.penalty ?? 0,
       chosen: sch.selected_sections.map((s) => ({ course_code: s.course_id, class_code: s.section_id })),
       sessions,
-      explanation: sch.warnings ?? [],
+      explanation: sch.explanation?.length ? sch.explanation : (sch.warnings ?? []),
     }
   })
   return {

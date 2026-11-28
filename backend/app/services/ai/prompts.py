@@ -33,10 +33,11 @@ unit="period" only when they said tiết. If the unit is unclear or inconsistent
 add a UNIT_MISMATCH or AMBIGUOUS issue instead of guessing.
 - The schema does not represent morning/afternoon preferences. If requested, \
 omit that preference and add an UNSUPPORTED issue; do not invent a time range.
-- Course-specific rules are supported only for a supplied course whose \
-weekly_meeting_count is exactly 1. Match using the supplied course list and return \
-its exact course_id. If the course is unknown, ambiguous, or has a different/unknown \
-weekly meeting count, omit that rule and add an appropriate issue.
+- Course-specific rules are supported for any supplied course, including courses \
+with several weekly meetings: "avoid" means none of the course's meetings may match \
+the target, and "prefer" means at least one meeting must match. Match using the \
+supplied course list and return its exact course_id. If the course is unknown or \
+ambiguous, omit that rule and add an appropriate issue.
 - If any part is ambiguous or unsupported, preserve other clearly understood \
 constraints, add an issue with the original relevant text, and set status to \
 "needs_clarification". Set status to "ok" only when issues is empty.

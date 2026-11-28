@@ -16,7 +16,7 @@ openpyxl==3.1.5
 python-multipart==0.0.19
 
 # ===== Tối ưu hóa & gọi LLM =====
-ortools==9.11.4210
+ortools==9.12.4544
 httpx==0.28.1
 
 # ===== Tiện ích bổ trợ & Kiểm thử =====

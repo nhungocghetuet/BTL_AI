@@ -170,10 +170,10 @@ def add_preference_objective(context: ModelContext) -> ObjectiveComponents:
         course_id = rule.course_id
         for section in context.options_by_course[course_id]:
             variable = context.option_vars[(course_id, section.section_id)]
-            meeting = section.meetings[0]
-            if not meeting_is_scheduled(meeting):
+            scheduled = [m for m in section.meetings if meeting_is_scheduled(m)]
+            if not scheduled:
                 continue
-            matches = meeting_matches_target(meeting, rule.target)
+            matches = any(meeting_matches_target(m, rule.target) for m in scheduled)
             violated = (
                 (rule.mode is PreferenceMode.PREFER and not matches)
                 or (rule.mode is PreferenceMode.AVOID and matches)

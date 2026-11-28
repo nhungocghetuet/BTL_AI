@@ -88,7 +88,7 @@ class PreferenceAPITests(unittest.TestCase):
         )
         self.assertEqual(body["constraints"]["avoid_times"], [])
 
-    def test_course_rule_is_removed_when_course_has_multiple_meetings(self) -> None:
+    def test_course_rule_is_kept_for_multiple_weekly_meetings(self) -> None:
         self.fake_llm.response["constraints"]["per_course"] = [
             {
                 "course_id": "CS101",
@@ -120,9 +120,12 @@ class PreferenceAPITests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         body = response.json()
-        self.assertEqual(body["status"], "needs_clarification")
-        self.assertEqual(body["constraints"]["per_course"], [])
-        self.assertEqual(body["issues"][0]["code"], "UNSUPPORTED")
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(
+            body["constraints"]["per_course"][0]["course_id"], "CS101"
+        )
+        self.assertEqual(body["issues"], [])
+        
 
     def test_course_rule_is_kept_for_single_weekly_meeting(self) -> None:
         self.fake_llm.response["constraints"]["per_course"] = [
