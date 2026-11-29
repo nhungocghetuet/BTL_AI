@@ -1,11 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { PlacedSession } from '../types'
 import { dayLabel, type DataUnit } from '../lib/constraints'
 import { COURSE_COLORS } from '../lib/palette'
 import { findConflicts, layoutSessions } from '../lib/timetable'
 
-const ROW_PX = 52
+const ROW_PX = 104
 
 export default function TimetableGrid({ sessions, unit = 'ca' }: { sessions: PlacedSession[]; unit?: DataUnit }) {
   const isCa = unit === 'ca'
@@ -43,7 +43,8 @@ export default function TimetableGrid({ sessions, unit = 'ca' }: { sessions: Pla
         </p>
       )}
 
-      <div className="card overflow-x-auto">
+      <div className="card-dot">
+      <div className="overflow-x-auto rounded-[0.65rem]">
         <div
           className="grid min-w-[720px] text-sm"
           style={{
@@ -88,7 +89,7 @@ export default function TimetableGrid({ sessions, unit = 'ca' }: { sessions: Pla
             )),
           )}
 
-          {placed.map((x) => {
+                    {placed.map((x) => {
             const s = x.session
             const bad = conflictIdx.has(x.index)
             const color = colorOf(s.course_code)
@@ -98,30 +99,34 @@ export default function TimetableGrid({ sessions, unit = 'ca' }: { sessions: Pla
                 title={`${s.course_name} (${s.course_code})\n${s.type} · ${s.class_code}\n${dayLabel(x.day)}, ${word} ${x.start}${
                   x.end > x.start ? `–${x.end}` : ''
                 }${s.room ? `\nPhòng ${s.room}` : ''}`}
-                className={`lift z-10 m-0.5 cursor-default overflow-hidden rounded-md border p-1 text-xs leading-tight text-ink ${
+                className={`lift relative z-10 m-1 cursor-default rounded-[3px] border-[1.5px] p-1.5 text-sm leading-tight ${
                   bad ? 'ring-2 ring-red-500' : ''
                 }`}
-                style={{
-                  backgroundColor: color.bg,
-                  borderColor: bad ? '#ef4444' : color.border,
-                  borderLeftWidth: 4,
-                  gridColumn: days.indexOf(x.day) + 2,
-                  gridRow: `${x.start + 1} / ${x.end + 2}`,
-                  width: `calc(${100 / x.lanes}% - 4px)`,
-                  justifySelf: 'start',
-                  transform: `translateX(calc(${x.lane} * (100% + 4px)))`,
-                }}
+                style={
+                  {
+                    backgroundColor: color.bg,
+                    color: color.text,
+                    borderColor: bad ? '#ef4444' : color.border,
+                    '--note-shadow': color.border,
+                    gridColumn: days.indexOf(x.day) + 2,
+                    gridRow: `${x.start + 1} / ${x.end + 2}`,
+                    width: `calc(${100 / x.lanes}% - 8px)`,
+                    justifySelf: 'start',
+                    transform: `translateX(calc(${x.lane} * (100% + 8px)))`,
+                  } as CSSProperties
+                }
               >
-                <div className="truncate font-semibold">{s.course_name}</div>
+                <div className="truncate">{s.course_name}</div>
                 <div className="truncate">
                   {s.type} · {s.class_code}
                 </div>
-                {s.room && <div className="truncate opacity-80">{s.room}</div>}
+                {s.room && <div className="truncate opacity-90">{s.room}</div>}
               </div>
             )
           })}
         </div>
       </div>
+    </div>
     </div>
   )
 }

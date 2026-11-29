@@ -60,10 +60,10 @@ export default function UploadPage() {
     setError(null)
   }
 
-  const width = step === 'map' ? 'max-w-4xl' : 'max-w-[640px]'
+  const width = step === 'map' ? 'max-w-4xl' : 'max-w-[560px]'
 
   return (
-    <div className="bg-deep relative min-h-screen">
+    <div className="relative min-h-screen bg-[#b9c6ff]">
       <span className="absolute left-5 top-5 rounded-full bg-white px-4 py-2 text-sm font-bold text-wedding shadow-lg">
         TKB-AI
       </span>
