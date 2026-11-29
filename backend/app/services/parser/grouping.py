@@ -42,7 +42,17 @@ _FIELDS = (
 )
 # Dòng có ít nhất một ô trong các cột này được coi là "dòng buổi học".
 _SCHEDULE_FIELDS = ("weekday", "time", "component", "location", "delivery")
+_WEEK_RE = re.compile(r"tuan\s*(\d+)")
+_CANCEL_RE = re.compile(r"(?<![a-z])huy(?![a-z])")
 
+
+def parse_note(value: object) -> tuple[bool, int | None]:
+    """Ghi chú học -> (đã hủy?, tuần bắt đầu). "Học từ tuần 11" -> (False, 11)."""
+    text = fold_text(value)
+    if not text:
+        return False, None
+    match = _WEEK_RE.search(text)
+    return bool(_CANCEL_RE.search(text)), int(match.group(1)) if match else None
 
 # --------------------------------------------------------------------------- #
 # Tiện ích header / thành phần / hình thức
@@ -171,6 +181,7 @@ class _SectionAcc:
     lecturer: str = ""
     meetings: list[Meeting] = field(default_factory=list)
     keys: set[tuple] = field(default_factory=set)
+    start_weeks: list[int | None] = field(default_factory=list)
 
 
 def _issue(
@@ -214,6 +225,7 @@ def frame_to_timetable(
     for required in ("course_id", "section_id"):
         if columns[required] is None:
             raise ValueError(f"Thiếu ánh xạ cho cột bắt buộc: {required}")
+    note_position = next((pos for key, pos in index.items() if key.startswith("ghi chu")), None)   
 
     def cell(values: tuple, name: str) -> object:
         position = columns[name]
@@ -227,7 +239,7 @@ def frame_to_timetable(
     sections: dict[tuple[str, str], _SectionAcc] = {}
     time_units: Counter[TimeUnit] = Counter()
     last_course = last_section = ""
-    filled_rows = duplicates = 0
+    filled_rows = duplicates = cancelled_rows = late_dropped = 0
 
     first_data = header_row + 1
     for offset, values in enumerate(
@@ -269,7 +281,11 @@ def frame_to_timetable(
                 )
             continue
         last_course, last_section = course_id, section_id
-
+        note_raw = values[note_position] if note_position is not None and note_position < len(values) else None
+        cancelled, start_week = parse_note(note_raw)
+        if cancelled:
+            cancelled_rows += 1
+            continue
         acc = sections.setdefault((course_id, section_id), _SectionAcc(course_id, section_id))
         acc.course_name = acc.course_name or normalize_text(cell(values, "course_name"))
         acc.lecturer = acc.lecturer or normalize_text(cell(values, "lecturer"))
@@ -327,7 +343,40 @@ def frame_to_timetable(
                     parse_codes=parsed.warnings + parsed.errors,
                 )
             )
+            acc.start_weeks.append(start_week)
+        # Buổi chỉ học từ giữa kỳ mà lớp đã có buổi cùng loại từ đầu kỳ -> lịch thay thế, bỏ đi
+    for acc in sections.values():
+        regular = {
+            m.component
+            for m, week in zip(acc.meetings, acc.start_weeks)
+            if week is None or week <= 1
+        }
+        kept: list[Meeting] = []
+        for m, week in zip(acc.meetings, acc.start_weeks):
+            if week is not None and week > 1 and m.component in regular:
+                late_dropped += 1
+                continue
+            kept.append(m)
+        acc.meetings = kept
 
+    if cancelled_rows:
+        issues.append(
+            _issue(
+                "CANCELLED_ROW_DROPPED",
+                f"Đã bỏ {cancelled_rows} dòng ghi chú 'Hủy'",
+                sheet,
+                "info",
+            )
+        )
+    if late_dropped:
+        issues.append(
+            _issue(
+                "LATE_PHASE_DROPPED",
+                f"Đã bỏ {late_dropped} buổi học chỉ bắt đầu từ giữa kỳ (lớp đã có buổi cùng loại từ đầu kỳ)",
+                sheet,
+                "info",
+            )
+        )
     if filled_rows:
         issues.append(
             _issue(

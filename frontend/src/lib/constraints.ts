@@ -140,4 +140,38 @@ export function buildChips(c: OptimizerConstraints, courses: Course[]): Chip[] {
       remove: (x) => ({ ...x, weights: { ...x.weights, avoid_gaps: 0 } }),
     })
   return chips
+} 
+
+// ===== Đơn vị thời gian của dữ liệu (tiết hoặc ca) =====
+export type DataUnit = 'period' | 'ca'
+
+/** Đơn vị của bảng TKB đang dùng, lấy từ dữ liệu backend trả về (mặc định: tiết). */
+/** Đơn vị của bảng TKB: mặc định là ca, chỉ dùng tiết khi dữ liệu nói rõ là tiết. */
+export function dataUnit(courses: Course[]): DataUnit {
+  return courses.find((c) => c.time_unit)?.time_unit === 'period' ? 'period' : 'ca'
+}
+
+const uniqueBy = <T,>(xs: T[]): T[] => {
+  const seen = new Set<string>()
+  return xs.filter((x) => {
+    const k = JSON.stringify(x)
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/** Gộp hai bộ ràng buộc (bỏ trùng), dùng khi kết hợp yêu cầu gõ chữ với yêu cầu chọn tay. */
+export function mergeConstraints(a: OptimizerConstraints, b: OptimizerConstraints): OptimizerConstraints {
+  return {
+    hard_days_off: [...new Set([...a.hard_days_off, ...b.hard_days_off])],
+    hard_time_rules: uniqueBy([...a.hard_time_rules, ...b.hard_time_rules]),
+    soft_days_off: uniqueBy([...a.soft_days_off, ...b.soft_days_off]),
+    avoid_times: uniqueBy([...a.avoid_times, ...b.avoid_times]),
+    per_course: uniqueBy([...a.per_course, ...b.per_course]),
+    weights: {
+      compact_days: Math.max(a.weights.compact_days, b.weights.compact_days),
+      avoid_gaps: Math.max(a.weights.avoid_gaps, b.weights.avoid_gaps),
+    },
+  }
 }

@@ -1,19 +1,14 @@
 import { useState } from 'react'
 import { AlertCircle, Loader2, Sparkles, X } from 'lucide-react'
 import { parsePreferences } from '../api/client'
-import { buildChips, ISSUE_LABEL } from '../lib/constraints'
+import { buildChips, dataUnit, ISSUE_LABEL, mergeConstraints } from '../lib/constraints'
+import PreferenceBuilder from './PreferenceBuilder'
 import { getErrorMessage } from '../lib/errors'
 import { useApp } from '../store/useAppStore'
 
-const SUGGESTIONS = [
-  'Không học thứ 7',
-  'Tránh học buổi sáng',
-  'Ưu tiên nghỉ thứ 6, học dồn vào ít ngày',
-  'Hạn chế tiết trống giữa các buổi',
-]
-
 export default function PreferencePanel() {
   const courses = useApp((s) => s.courses)
+  const selected = useApp((s) => s.selected)
   const constraints = useApp((s) => s.constraints)
   const issues = useApp((s) => s.issues)
   const setParsed = useApp((s) => s.setParsed)
@@ -31,7 +26,18 @@ export default function PreferencePanel() {
     setBusy(true)
     setError(null)
     try {
-      setParsed(await parsePreferences(value, courses))
+      // Chỉ gửi các môn đã chọn để prompt nhỏ, tránh lỗi 413
+      const chosen = courses.filter((c) => selected.includes(c.course_code))
+            // Dữ liệu chia theo ca: đổi "sáng/chiều" thành ca cụ thể để AI không bị mơ hồ
+      // (giả định: ca 1-2 là buổi sáng, ca 3-4 là buổi chiều; sửa nếu khác)
+      const prepared =
+        dataUnit(courses) === 'ca'
+          ? value
+              .replace(/(buổi\s+)?sáng/gi, 'ca 1 đến ca 2')
+              .replace(/(buổi\s+)?chiều/gi, 'ca 3 đến ca 4')
+          : value
+      const r = await parsePreferences(prepared, chosen)
+      setParsed({ ...r, constraints: mergeConstraints(constraints, r.constraints) })
     } catch (e) {
       setError(getErrorMessage(e, 'Không phân tích được yêu cầu. Vui lòng thử lại.'))
     } finally {
@@ -53,22 +59,11 @@ export default function PreferencePanel() {
         }}
         rows={4}
         maxLength={2000}
-        placeholder="VD: Không học thứ 7, ưu tiên học buổi chiều, tránh tiết 1"
+        placeholder="Ví dụ: Mình muốn nghỉ thứ 7, không học ca 1, Giải tích 1 chỉ học buổi sáng..."
         className="field resize-none"
       />
 
-      <div className="flex flex-wrap gap-1.5">
-        {SUGGESTIONS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setText((t) => (t.trim() ? `${t.trim()}. ${s}` : s))}
-            className="btn btn-sm"
-          >
-            + {s}
-          </button>
-        ))}
-      </div>
+      <PreferenceBuilder />
 
       <button type="button" onClick={analyze} disabled={!text.trim() || busy} className="btn w-full">
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -94,7 +89,7 @@ export default function PreferencePanel() {
       {chips.length > 0 && (
         <div>
           <p className="mb-1.5 text-xs text-ink/70">
-            Hệ thống hiểu như sau (bấm × để bỏ điều không đúng).{' '}
+            Hệ thống hiểu như sau (bấm × để bỏ điều không đúng):{' '}
             <span className="rounded bg-wedding px-1.5 py-0.5 text-white">Xanh đậm: bắt buộc</span>{' '}
             <span className="rounded border border-tranquil bg-celestia px-1.5 py-0.5">Xanh nhạt: ưu tiên (mức 1–5)</span>
           </p>
