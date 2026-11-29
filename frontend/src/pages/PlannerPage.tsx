@@ -52,9 +52,9 @@ export default function PlannerPage() {
   const active = options[activeIdx] ?? options[0]
 
   return (
-    <div className="min-h-screen lg:grid lg:h-screen lg:grid-cols-[380px_1fr]">
+       <div className="min-h-screen bg-[#b9c6ff] lg:grid lg:h-screen lg:grid-cols-[480px_1fr]">
       {/* ===== Cột trái: chọn môn + yêu cầu ===== */}
-      <aside className="space-y-5 border-r-2 border-tranquil bg-white/70 p-4 backdrop-blur lg:overflow-y-auto">
+      <aside className="space-y-5 border-r-2 border-[#8fa3ff] p-4 lg:overflow-y-auto">
         <button
           type="button"
           onClick={() => {
@@ -80,7 +80,9 @@ export default function PlannerPage() {
               </button>
             </div>
           </div>
-          <ul className="card max-h-64 space-y-1 overflow-y-auto p-1">
+          <div className="card-dot">
+          <ul className="m-0.5 max-h-64 space-y-1 overflow-y-auto rounded-[0.6rem] p-2 [scrollbar-color:#7a8bbf_transparent] [scrollbar-width:thin]">
+            
             {courses.map((c) => (
               <li key={c.course_code}>
                 <label className="row-hover flex cursor-pointer items-start gap-2 rounded-md p-2 text-sm">
@@ -100,6 +102,7 @@ export default function PlannerPage() {
               </li>
             ))}
           </ul>
+          </div>
         </section>
 
         <PreferencePanel />

@@ -1,37 +1,41 @@
 @import "tailwindcss";
 
-/* ===== Bảng màu xanh (lấy từ ảnh mẫu Dulux) =====
-   Dùng được như class Tailwind: bg-ice, text-wedding, border-king, bg-mint/60 ... */
+/* ===== Bảng màu mới =====
+   #7a8bbf tím xanh nhạt · #ecd399 vàng kem · #405b96 xanh dương
+   #649a66 xanh lá · #1d2643 navy · #19575b xanh mòng két
+   Giữ nguyên tên token cũ để không phải sửa component; chỉ đổi giá trị. */
 @theme {
-  --color-ice: #e6fffb; /* Diamond Blue   - nền sáng nhất */
-  --color-mint: #c0f8f5; /* Sky High Blue  - màu "ánh lên" khi di chuột */
-  --color-lake: #aad8d5; /* Lake Blue */
-  --color-heaven: #d1ecf3; /* Blue Heaven */
-  --color-alice: #96d5de; /* Alice Blue */
-  --color-wild: #a4d7ea; /* Wild Blue Yonder */
-  --color-streak: #048fae; /* Blue Streak */
-  --color-pim: #4da4c0; /* Pim's Blue */
-  --color-note: #55aad3; /* Blue Note */
-  --color-bird: #1593c5; /* Bluebird's Song */
-  --color-king: #06659f; /* King Blue      - viền nút, nhấn mạnh */
-  --color-wedding: #204177; /* Blue Wedding   - tiêu đề, chữ đậm */
-  --color-baby: #d7e2e8; /* Baby Blue */
-  --color-roslyn: #99a7ca; /* Roslyn's Blue */
-  --color-mystic: #cae7ef; /* Mystic Water */
-  --color-celestia: #bddaec; /* Celestia */
-  --color-tranquil: #a2c6de; /* Tranquil Blue */
-  --color-lily: #aabfd0; /* Lily Blue */
-  --color-wind: #0180b3; /* Wind Tick */
-  --color-ink: #1f2a37; /* đen nhẹ cho chữ */
+  --color-ice: #f6f7fc; /* nền sáng nhất */
+  --color-mint: #e3e7f5; /* ánh lên khi di chuột */
+  --color-lake: #cfd6ea;
+  --color-heaven: #e9ecf7; /* nền nút, tiêu đề cột */
+  --color-alice: #cdd4ec;
+  --color-wild: #b5bfe0;
+  --color-streak: #19575b; /* mòng két */
+  --color-pim: #7a8bbf;
+  --color-note: #5d74ad;
+  --color-bird: #405b96; /* xanh dương: icon, nhấn */
+  --color-king: #405b96; /* viền nút, nhấn mạnh */
+  --color-wedding: #1d2643; /* navy: tiêu đề, chữ đậm */
+  --color-baby: #e6e9f3;
+  --color-roslyn: #7a8bbf;
+  --color-mystic: #dfe3f2;
+  --color-celestia: #d5daee;
+  --color-tranquil: #aab5d6; /* viền thẻ */
+  --color-lily: #b8c0dc;
+  --color-wind: #649a66; /* xanh lá: điểm nhấn nhỏ */
+  --color-cream: #ecd399; /* vàng kem */
+  --color-sage: #649a66;
+  --color-teal: #19575b;
+  --color-ink: #1d2643; /* chữ */
 }
 
 body {
   margin: 0;
   min-height: 100vh;
   color: var(--color-ink);
-  background-color: #d1ecf3;
-  background-image: linear-gradient(160deg, #e6fffb 0%, #d1ecf3 55%, #cae7ef 100%);
-  background-attachment: fixed;
+  background-color: #b9c6ff;
+  background-image: none;
 }
 
 input[type='checkbox'] {
@@ -40,7 +44,6 @@ input[type='checkbox'] {
 
 /* ===== Thành phần dùng chung ===== */
 @layer components {
-  /* Nút: viền đầy đủ, chữ đen nhẹ, nền sáng lên khi di chuột */
   .btn {
     display: inline-flex;
     align-items: center;
@@ -63,8 +66,8 @@ input[type='checkbox'] {
   .btn:hover:not(:disabled) {
     background: var(--color-mint);
     box-shadow:
-      0 0 0 3px rgb(21 147 197 / 0.18),
-      0 4px 14px rgb(6 101 159 / 0.18);
+      0 0 0 3px rgb(64 91 150 / 0.18),
+      0 4px 14px rgb(29 38 67 / 0.18);
   }
   .btn:active:not(:disabled) {
     background: var(--color-alice);
@@ -77,18 +80,31 @@ input[type='checkbox'] {
     cursor: not-allowed;
     border-color: var(--color-lily);
     background: var(--color-baby);
-    color: #6b7b8c;
+    color: #7c849c;
   }
+  /* Nút chính: nền xanh dương đặc, chữ trắng đậm */
   .btn-primary {
-    background: var(--color-alice);
+    background: var(--color-king);
     border-color: var(--color-wedding);
-    font-weight: 600;
+    color: #fff;
+    font-weight: 700;
   }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-wedding);
+  }
+  .btn-primary:active:not(:disabled) {
+    background: #0f1730;
+  }
+  /* Nút đang chọn (ví dụ tab phương án) */
   .btn-active {
-    background: var(--color-alice);
+    background: var(--color-king);
     border-color: var(--color-wedding);
-    font-weight: 600;
+    color: #fff;
+    font-weight: 700;
     box-shadow: inset 0 -4px 0 var(--color-wedding);
+  }
+  .btn-active:hover:not(:disabled) {
+    background: var(--color-wedding);
   }
   .btn-sm {
     padding: 0.2rem 0.65rem;
@@ -97,13 +113,92 @@ input[type='checkbox'] {
     font-size: 0.75rem;
     line-height: 1rem;
   }
+    /* Nút kiểu "bóng chấm": chữ nhật bo góc nhỏ, viền mảnh, bóng là các chấm li ti */
+  .btn-dot {
+    position: relative;
+    isolation: isolate;
+    margin: 0 4px 4px 0; /* chừa chỗ cho bóng chấm */
+    padding: 0.3rem 0.8rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  .btn-dot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 2px solid var(--color-pim);
+    border-radius: 0.5rem;
+    background: #fff;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .btn-dot::after {
+    content: '';
+    position: absolute;
+    inset: 4px -4px -4px 4px;
+    z-index: -2;
+    border-radius: 0.5rem;
+    background-image: radial-gradient(circle, var(--color-pim) 1.1px, transparent 1.5px);
+    background-size: 4px 4px;
+  }
+  .btn-dot:hover::before {
+    background: var(--color-mint);
+  }
+  .btn-dot:active {
+    transform: translate(2px, 2px);
+  }
+  .btn-dot:focus-visible {
+    outline: 3px solid var(--color-bird);
+    outline-offset: 3px;
+  }
+  /* Đang chọn: nền navy (chữ trắng do component đặt) */
+  .btn-dot[data-on='true']::before {
+    background: var(--color-wedding);
+    border-color: var(--color-wedding);
+  }
+  /* Bắt buộc nghỉ: viền đỏ */
+  .btn-dot[data-hard='true']::before {
+    border-color: #ef4444;
+  }
+    /* Khung kiểu "bóng chấm" (dùng bọc ngoài, KHÔNG đặt overflow trên chính nó) */
+  .card-dot {
+    position: relative;
+    isolation: isolate;
+    margin: 0 5px 5px 0; /* chừa chỗ cho bóng chấm */
+    border-radius: 0.75rem;
+  }
+  .card-dot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 2px solid var(--color-pim);
+    border-radius: 0.75rem;
+    background: #fff;
+    transition: border-color 0.15s ease;
+  }
+  .card-dot::after {
+    content: '';
+    position: absolute;
+    inset: 5px -5px -5px 5px;
+    z-index: -2;
+    border-radius: 0.75rem;
+    background-image: radial-gradient(circle, var(--color-pim) 1.1px, transparent 1.5px);
+    background-size: 4px 4px;
+  }
+  .card-dot:focus-within::before {
+    border-color: var(--color-king);
+  }
 
   /* Khung / thẻ */
   .card {
-    background: rgb(255 255 255 / 0.8);
+    background: rgb(255 255 255 / 0.85);
     border: 1.5px solid var(--color-tranquil);
     border-radius: 0.875rem;
-    box-shadow: 0 1px 3px rgb(32 65 119 / 0.08);
+    box-shadow: 0 1px 3px rgb(29 38 67 / 0.08);
   }
   .card-hover {
     transition:
@@ -114,7 +209,7 @@ input[type='checkbox'] {
   .card-hover:hover {
     background: var(--color-ice);
     border-color: var(--color-bird);
-    box-shadow: 0 6px 18px rgb(6 101 159 / 0.16);
+    box-shadow: 0 6px 18px rgb(64 91 150 / 0.2);
   }
 
   /* Dòng / ô nhỏ: sáng lên khi di chuột */
@@ -126,21 +221,24 @@ input[type='checkbox'] {
   }
 
   /* Khối môn học trên lưới TKB: sáng lên khi di chuột */
+    /* Khối môn học trên lưới TKB: thẻ giấy có tờ giấy lệch phía sau */
   .lift {
+    box-shadow: -4px 4px 0 var(--note-shadow, transparent);
     transition:
       filter 0.15s ease,
       box-shadow 0.15s ease;
   }
   .lift:hover {
-    filter: brightness(1.12) saturate(1.05);
-    box-shadow: 0 6px 16px rgb(6 101 159 / 0.28);
+    filter: brightness(1.08) saturate(1.05);
+    box-shadow: -6px 6px 0 var(--note-shadow, var(--color-wedding));
   }
 
-  /* Ô nhập liệu */
-  /* Nền xanh đậm cho Màn hình 1 (dải chuyển quanh màu Blue Wedding) */
+  /* Nền xanh đậm cho Màn hình 1 (không đổi) */
   .bg-deep {
     background: linear-gradient(135deg, #6e92d6 0%, #204177 55%, #2b5a8f 100%);
   }
+
+  /* Ô nhập liệu */
   .field {
     width: 100%;
     border: 1.5px solid var(--color-lily);
@@ -161,7 +259,7 @@ input[type='checkbox'] {
   .field:focus {
     outline: none;
     border-color: var(--color-king);
-    box-shadow: 0 0 0 3px rgb(21 147 197 / 0.25);
+    box-shadow: 0 0 0 3px rgb(64 91 150 / 0.25);
     background: #fff;
   }
 }

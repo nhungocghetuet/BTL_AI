@@ -17,8 +17,8 @@ const ALL_DAYS: Weekday[] = DAYS.map((d) => d.key)
 const SOFT_DAY_WEIGHT = 3
 const AVOID_UNIT_WEIGHT = 4
 
-const OFF = 'border-celestia bg-white text-ink hover:bg-heaven'
-const ON = 'border-wedding bg-wedding text-white'
+const OFF = 'text-ink'
+const ON = 'text-white'
 
 /** Chọn yêu cầu bằng nút bấm, có hiệu lực ngay (không cần AI). */
 export default function PreferenceBuilder() {
@@ -73,7 +73,7 @@ export default function PreferenceBuilder() {
 
   const title = 'mb-2 text-left text-sm font-semibold text-wedding'
   const hint = 'ml-1 text-xs font-normal text-ink/60'
-  const pill = 'rounded-full border px-3 py-1 text-sm font-medium transition-colors'
+  const pill = 'btn-dot text-sm font-medium'
 
   return (
     <div className="w-full space-y-5 text-left">
@@ -91,7 +91,9 @@ export default function PreferenceBuilder() {
                 onClick={() => cycleDay(d.key)}
                 aria-pressed={st !== 'none'}
                 title={st === 'hard' ? 'Bắt buộc nghỉ' : st === 'soft' ? 'Ưu tiên nghỉ' : 'Chưa chọn'}
-                className={`${pill} ${st === 'none' ? OFF : ON} ${st === 'hard' ? 'ring-2 ring-red-500' : ''}`}
+                className={`${pill} ${st === 'none' ? OFF : ON}`}
+                data-on={st !== 'none'}
+                data-hard={st === 'hard'}
               >
                 {d.label}
                 {st === 'hard' ? ' (bắt buộc)' : ''}
@@ -113,6 +115,7 @@ export default function PreferenceBuilder() {
               onClick={() => toggleUnit(n)}
               aria-pressed={isAvoided(n)}
               className={`${pill} ${isAvoided(n) ? ON : OFF}`}
+              data-on={isAvoided(n)}
             >
               {word} {n}
             </button>

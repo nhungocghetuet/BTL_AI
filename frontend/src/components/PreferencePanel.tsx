@@ -51,17 +51,19 @@ export default function PreferencePanel() {
         <Sparkles className="h-4 w-4 text-wind" /> Yêu cầu của bạn
       </h2>
 
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) analyze()
-        }}
-        rows={4}
-        maxLength={2000}
-        placeholder="Ví dụ: Mình muốn nghỉ thứ 7, không học ca 1, Giải tích 1 chỉ học buổi sáng..."
-        className="field resize-none"
-      />
+            <div className="card-dot">
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) analyze()
+          }}
+          rows={4}
+          maxLength={2000}
+          placeholder="Ví dụ: Mình muốn nghỉ thứ 7, không học ca 1, Giải tích 1 chỉ học buổi sáng..."
+          className="block w-full resize-none rounded-xl bg-transparent px-3 py-2.5 text-sm text-ink outline-none placeholder:text-ink/50"
+        />
+      </div>
 
       <PreferenceBuilder />
 
@@ -89,7 +91,7 @@ export default function PreferencePanel() {
       {chips.length > 0 && (
         <div>
           <p className="mb-1.5 text-xs text-ink/70">
-            Hệ thống hiểu như sau (bấm × để bỏ điều không đúng):{' '}
+            {' '}
             <span className="rounded bg-wedding px-1.5 py-0.5 text-white">Xanh đậm: bắt buộc</span>{' '}
             <span className="rounded border border-tranquil bg-celestia px-1.5 py-0.5">Xanh nhạt: ưu tiên (mức 1–5)</span>
           </p>
