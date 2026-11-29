@@ -7,6 +7,7 @@ import PreferencePanel from '../components/PreferencePanel'
 import TimetableGrid from '../components/TimetableGrid'
 import { getErrorMessage } from '../lib/errors'
 import { useApp } from '../store/useAppStore'
+import { dataUnit } from '../lib/constraints'
 
 export default function PlannerPage() {
   const navigate = useNavigate()
@@ -168,7 +169,7 @@ export default function PlannerPage() {
                 </button>
               ))}
             </div>
-            <TimetableGrid sessions={active.sessions} />
+            <TimetableGrid sessions={active.sessions} unit={dataUnit(courses)} />
             <ExplanationBox option={active} stats={stats} />
           </>
         )}

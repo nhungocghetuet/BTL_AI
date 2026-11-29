@@ -1,20 +1,22 @@
 import { useMemo } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { PlacedSession } from '../types'
-import { dayLabel } from '../lib/constraints'
+import { dayLabel, type DataUnit } from '../lib/constraints'
 import { COURSE_COLORS } from '../lib/palette'
 import { findConflicts, layoutSessions } from '../lib/timetable'
 
-const MIN_PERIODS = 12
 const ROW_PX = 52
 
-export default function TimetableGrid({ sessions }: { sessions: PlacedSession[] }) {
+export default function TimetableGrid({ sessions, unit = 'ca' }: { sessions: PlacedSession[]; unit?: DataUnit }) {
+  const isCa = unit === 'ca'
+  const word = isCa ? 'ca' : 'tiết'
+  const MIN_ROWS = isCa ? 4 : 12
   const { placed, skipped } = useMemo(() => layoutSessions(sessions), [sessions])
   const conflicts = useMemo(() => findConflicts(sessions), [sessions])
   const conflictIdx = useMemo(() => new Set(conflicts.flatMap((c) => [c.a, c.b])), [conflicts])
 
-  const maxPeriod = Math.max(MIN_PERIODS, ...placed.map((p) => p.end))
-  const days = placed.some((p) => p.day === 8) ? [2, 3, 4, 5, 6, 7, 8] : [2, 3, 4, 5, 6, 7]
+  const maxPeriod = Math.max(MIN_ROWS, ...placed.map((p) => p.end))
+  const days = [2, 3, 4, 5, 6, 7, 8] // luôn hiện đủ T2 đến CN
   const periods = Array.from({ length: maxPeriod }, (_, i) => i + 1)
   const courseCodes = [...new Set(sessions.map((s) => s.course_code))]
   const colorOf = (code: string) => COURSE_COLORS[courseCodes.indexOf(code) % COURSE_COLORS.length]
@@ -28,7 +30,7 @@ export default function TimetableGrid({ sessions }: { sessions: PlacedSession[] 
             {conflicts.map((c, i) => (
               <li key={i}>
                 {sessions[c.a].course_name} ({sessions[c.a].type}) trùng với {sessions[c.b].course_name} (
-                {sessions[c.b].type}) vào {dayLabel(c.day)}, tiết {c.periods.join(', ')}
+                {sessions[c.b].type}) vào {dayLabel(c.day)}, {word} {c.periods.join(', ')}
               </li>
             ))}
           </ul>
@@ -36,7 +38,7 @@ export default function TimetableGrid({ sessions }: { sessions: PlacedSession[] 
       )}
       {skipped.length > 0 && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
-          Có {skipped.length} buổi học không xác định được thứ hoặc tiết nên chưa hiển thị trên lưới:{' '}
+          Có {skipped.length} buổi học không xác định được thứ hoặc {word} nên chưa hiển thị trên lưới:{' '}
           {skipped.map((s) => `${s.course_name} (${s.type})`).join(', ')}.
         </p>
       )}
@@ -64,13 +66,13 @@ export default function TimetableGrid({ sessions }: { sessions: PlacedSession[] 
             <div
               key={`label-${p}`}
               className={`border-t bg-ice px-1 pt-1 text-xs text-ink/70 ${
-                p === 7 ? 'border-t-2 border-t-king/60' : 'border-t-celestia'
+                !isCa && p === 7 ? 'border-t-2 border-t-king/60' : 'border-t-celestia'
               }`}
               style={{ gridColumn: 1, gridRow: p + 1 }}
             >
-              <div>Tiết {p}</div>
-              {p === 1 && <div className="font-semibold text-king">Sáng</div>}
-              {p === 7 && <div className="font-semibold text-king">Chiều</div>}
+              <div>{isCa ? 'Ca' : 'Tiết'} {p}</div>
+              {!isCa && p === 1 && <div className="font-semibold text-king">Sáng</div>}
+              {!isCa && p === 7 && <div className="font-semibold text-king">Chiều</div>}
             </div>
           ))}
 
@@ -79,7 +81,7 @@ export default function TimetableGrid({ sessions }: { sessions: PlacedSession[] 
               <div
                 key={`cell-${p}-${d}`}
                 className={`row-hover border-l border-t border-l-celestia ${
-                  p === 7 ? 'border-t-2 border-t-king/60' : 'border-t-celestia'
+                  !isCa && p === 7 ? 'border-t-2 border-t-king/60' : 'border-t-celestia'
                 }`}
                 style={{ gridColumn: i + 2, gridRow: p + 1 }}
               />
@@ -93,7 +95,7 @@ export default function TimetableGrid({ sessions }: { sessions: PlacedSession[] 
             return (
               <div
                 key={x.index}
-                title={`${s.course_name} (${s.course_code})\n${s.type} · ${s.class_code}\n${dayLabel(x.day)}, tiết ${x.start}${
+                title={`${s.course_name} (${s.course_code})\n${s.type} · ${s.class_code}\n${dayLabel(x.day)}, ${word} ${x.start}${
                   x.end > x.start ? `–${x.end}` : ''
                 }${s.room ? `\nPhòng ${s.room}` : ''}`}
                 className={`lift z-10 m-0.5 cursor-default overflow-hidden rounded-md border p-1 text-xs leading-tight text-ink ${

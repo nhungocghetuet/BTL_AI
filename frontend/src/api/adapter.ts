@@ -77,7 +77,7 @@ export function toBackendTimetable(courses: Course[], selected: string[]): Backe
             weekday: day,
             start_unit: start,
             end_unit: end,
-            time_unit: c.time_unit ?? 'period',
+            time_unit: c.time_unit ?? 'ca',
             location: s.room ?? null,
             delivery: 'unknown',
             schedule_confirmed: true,
