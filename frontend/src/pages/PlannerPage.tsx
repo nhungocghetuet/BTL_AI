@@ -1,6 +1,6 @@
+import { AlertCircle, ArrowLeft, CalendarDays, Loader2, Search, Wand2, X } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, CalendarDays, Loader2, Wand2 } from 'lucide-react'
 import { optimize } from '../api/client'
 import ExplanationBox from '../components/ExplanationBox'
 import PreferencePanel from '../components/PreferencePanel'
@@ -9,6 +9,13 @@ import { getErrorMessage } from '../lib/errors'
 import { useApp } from '../store/useAppStore'
 import { dataUnit } from '../lib/constraints'
 
+// Bỏ dấu và chữ hoa để tìm kiếm tiếng Việt dễ hơn: "Giải tích" khớp với "giai tich"
+const norm = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
 export default function PlannerPage() {
   const navigate = useNavigate()
   const courses = useApp((s) => s.courses)
@@ -29,9 +36,24 @@ export default function PlannerPage() {
   const reset = useApp((s) => s.reset)
 
   const [slow, setSlow] = useState(false)
+  const [query, setQuery] = useState('')
 
   if (courses.length === 0) return <Navigate to="/" replace />
+  const q = norm(query.trim())
+  const filtered = q
+    ? courses.filter((c) => norm(c.course_name).includes(q) || norm(c.course_code).includes(q))
+    : courses
 
+  // Khi đang tìm kiếm thì "Chọn tất cả / Bỏ chọn" chỉ tác động lên các môn đang hiển thị
+  const setFiltered = (on: boolean) => {
+    if (!q) {
+      selectAll(on)
+      return
+    }
+    filtered.forEach((c) => {
+      if (selected.includes(c.course_code) !== on) toggleCourse(c.course_code)
+    })
+  }
   const run = async () => {
     setLoading(true)
     setOptimizeError(null)
@@ -66,45 +88,77 @@ export default function PlannerPage() {
           <ArrowLeft className="h-3.5 w-3.5" /> Tải file khác
         </button>
 
-        <section>
+                <section>
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="font-semibold text-wedding">
               Môn học ({selected.length}/{courses.length})
             </h2>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => selectAll(true)} className="btn btn-sm">
-                Chọn tất cả
+              <button type="button" onClick={() => setFiltered(true)} className="btn btn-sm">
+                {q ? 'Chọn kết quả' : 'Chọn tất cả'}
               </button>
-              <button type="button" onClick={() => selectAll(false)} className="btn btn-sm">
-                Bỏ chọn
+              <button type="button" onClick={() => setFiltered(false)} className="btn btn-sm">
+                {q ? 'Bỏ kết quả' : 'Bỏ chọn'}
               </button>
             </div>
           </div>
+
+          <div className="mb-1">
+            <div className="card-dot">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/50" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm môn theo tên hoặc mã..."
+                  className="block w-full rounded-xl bg-transparent py-2.5 pl-9 pr-9 text-sm text-ink outline-none placeholder:text-ink/50"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label="Xóa tìm kiếm"
+                    onClick={() => setQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink/60 hover:bg-mint"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+          {q && (
+            <p className="mb-1.5 text-xs text-ink/70">
+              Tìm thấy {filtered.length} môn
+            </p>
+          )}
+
           <div className="card-dot">
-          <ul className="m-0.5 max-h-64 space-y-1 overflow-y-auto rounded-[0.6rem] p-2 [scrollbar-color:#7a8bbf_transparent] [scrollbar-width:thin]">
-            
-            {courses.map((c) => (
-              <li key={c.course_code}>
-                <label className="row-hover flex cursor-pointer items-start gap-2 rounded-md p-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(c.course_code)}
-                    onChange={() => toggleCourse(c.course_code)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    <span className="font-medium">{c.course_name}</span>
-                    <span className="block text-xs text-ink/60">
-                      {c.course_code} · {c.classes.length} lớp
+            <ul className="m-0.5 max-h-64 space-y-1 overflow-y-auto rounded-[0.6rem] p-2 [scrollbar-color:#7a8bbf_transparent] [scrollbar-width:thin]">
+              {filtered.length === 0 && (
+                <li className="p-3 text-center text-sm text-ink/60">Không tìm thấy môn nào.</li>
+              )}
+              {filtered.map((c) => (
+                <li key={c.course_code}>
+                  <label className="row-hover flex cursor-pointer items-start gap-2 rounded-md p-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(c.course_code)}
+                      onChange={() => toggleCourse(c.course_code)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="font-medium">{c.course_name}</span>
+                      <span className="block text-xs text-ink/60">
+                        {c.course_code} · {c.classes.length} lớp
+                      </span>
                     </span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
+                  </label>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
-
         <PreferencePanel />
 
         <button
