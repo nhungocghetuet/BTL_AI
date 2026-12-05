@@ -262,4 +262,24 @@ input[type='checkbox'] {
     box-shadow: 0 0 0 3px rgb(64 91 150 / 0.25);
     background: #fff;
   }
+
+  @media (prefers-color-scheme: dark) {
+    .sheet-select {
+      border-color: #7a8bbf;
+      background: #1d2643;
+      color: #f6f7fc;
+    }
+    .sheet-select:hover,
+    .sheet-select:focus {
+      background: #2b385f;
+      color: #fff;
+    }
+    .sheet-select option {
+      background: #1d2643;
+      color: #f6f7fc;
+    }
+    .sheet-select option:disabled {
+      color: #aab5d6;
+    }
+  }
 }

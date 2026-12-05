@@ -8,6 +8,9 @@ Luồng:
 """
 
 import logging
+import threading
+import time
+from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
@@ -28,7 +31,7 @@ from app.schemas.timetable import (
 )
 from app.services.parser.adapter import import_timetable
 from app.services.parser.grouping import original_headers
-from app.services.parser.mapper import find_header_row, select_sheet, suggest_mapping
+from app.services.parser.mapper import suggest_mapping, try_find_header_row
 from app.services.parser.reader import read_spreadsheet
 from app.services.parser.timeparse import is_blank, normalize_text
 from app.services.parser.validate import REQUIRED_MAPPING_FIELDS, validate_mapping
@@ -38,23 +41,59 @@ logger = logging.getLogger(__name__)
 ALLOWED_SUFFIXES = {".xls", ".xlsx", ".xlsm", ".csv"}
 PREVIEW_ROWS = 20
 _CHUNK = 1024 * 1024
+_WORKBOOK_CACHE_TTL_SECONDS = 60 * 60
+_MAX_CACHED_WORKBOOKS = 10
 
 router = APIRouter(prefix=settings.API_PREFIX, tags=["Upload"])
+
+
+@dataclass
+class CachedWorkbook:
+    frames: dict[str, pd.DataFrame]
+    created_at: float
+
+
+_workbook_cache: dict[str, CachedWorkbook] = {}
+_workbook_cache_lock = threading.Lock()
 
 
 # --------------------------------------------------------------------------- #
 # Schema request / response
 # --------------------------------------------------------------------------- #
+class SheetOption(BaseModel):
+    name: str
+    selectable: bool
+    row_count: int
+
+
 class UploadResponse(BaseModel):
     file_id: str
     status: ImportStatus  # needs_mapping | needs_confirmation
     sheet: str
-    sheets: list[str]
-    header_row: int  # 0-based
+    sheets: list[SheetOption]
+    header_row: int | None  # 0-based
     headers: list[str]  # đúng thứ tự cột; ô tiêu đề trống là ""
     mapping: dict[str, str | None]  # trường chuẩn -> tên cột gợi ý
     confidence: dict[str, float]
     preview: list[list[str]]  # mỗi dòng cùng độ dài với headers
+    issues: list[ImportIssue]
+
+
+class SelectSheetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file_id: str = Field(min_length=1)
+    sheet_name: str = Field(min_length=1)
+
+
+class SheetPreviewResponse(BaseModel):
+    sheet: str
+    header_row: int | None
+    headers: list[str]
+    mapping: dict[str, str | None]
+    confidence: dict[str, float]
+    preview: list[list[str]]
+    status: ImportStatus
     issues: list[ImportIssue]
 
 
@@ -114,6 +153,100 @@ def _preview_rows(frame: pd.DataFrame, header_row: int) -> list[list[str]]:
     return rows
 
 
+def _data_row_count(frame: pd.DataFrame, header_row: int | None) -> int:
+    if header_row is None:
+        return 0
+    return sum(
+        not all(is_blank(value) for value in frame.iloc[row_index].tolist())
+        for row_index in range(header_row + 1, len(frame))
+    )
+
+
+def _sheet_options(frames: dict[str, pd.DataFrame]) -> list[SheetOption]:
+    options = []
+    for name, frame in frames.items():
+        header_row = try_find_header_row(frame)
+        options.append(
+            SheetOption(
+                name=name,
+                selectable=header_row is not None,
+                row_count=_data_row_count(frame, header_row),
+            )
+        )
+    return options
+
+
+def _cache_workbook(file_id: str, frames: dict[str, pd.DataFrame]) -> None:
+    cutoff = time.monotonic() - _WORKBOOK_CACHE_TTL_SECONDS
+    with _workbook_cache_lock:
+        for cached_id in [
+            cached_id
+            for cached_id, cached in _workbook_cache.items()
+            if cached.created_at < cutoff
+        ]:
+            _workbook_cache.pop(cached_id, None)
+        _workbook_cache[file_id] = CachedWorkbook(frames, time.monotonic())
+        while len(_workbook_cache) > _MAX_CACHED_WORKBOOKS:
+            oldest_id = min(
+                _workbook_cache,
+                key=lambda cached_id: _workbook_cache[cached_id].created_at,
+            )
+            _workbook_cache.pop(oldest_id, None)
+
+
+def _get_cached_workbook(file_id: str) -> CachedWorkbook | None:
+    cutoff = time.monotonic() - _WORKBOOK_CACHE_TTL_SECONDS
+    with _workbook_cache_lock:
+        for cached_id in [
+            cached_id
+            for cached_id, cached in _workbook_cache.items()
+            if cached.created_at < cutoff
+        ]:
+            _workbook_cache.pop(cached_id, None)
+        return _workbook_cache.get(file_id)
+
+
+def _drop_cached_workbook(file_id: str) -> None:
+    with _workbook_cache_lock:
+        _workbook_cache.pop(file_id, None)
+
+
+def _mapping_for_sheet(sheet: str, frame: pd.DataFrame) -> SheetPreviewResponse:
+    header_row = try_find_header_row(frame)
+    if header_row is None:
+        return SheetPreviewResponse(
+            sheet=sheet,
+            header_row=None,
+            headers=[],
+            mapping={field: None for field in ColumnMapping.model_fields},
+            confidence={},
+            preview=[],
+            status=ImportStatus.NEEDS_MAPPING,
+            issues=[
+                ImportIssue(
+                    code="HEADER_NOT_FOUND",
+                    message="Sheet rỗng hoặc không dò được dòng tiêu đề.",
+                    sheet=sheet,
+                )
+            ],
+        )
+
+    suggested, confidence = suggest_mapping(frame, header_row)
+    missing = [
+        field for field in REQUIRED_MAPPING_FIELDS if getattr(suggested, field) is None
+    ]
+    return SheetPreviewResponse(
+        sheet=sheet,
+        header_row=header_row,
+        headers=original_headers(frame, header_row),
+        mapping=suggested.model_dump(),
+        confidence=confidence,
+        preview=_preview_rows(frame, header_row),
+        status=ImportStatus.NEEDS_MAPPING if missing else ImportStatus.NEEDS_CONFIRMATION,
+        issues=validate_mapping(suggested, frame, header_row, sheet),
+    )
+
+
 def _unlink(path: Path) -> None:
     try:
         path.unlink(missing_ok=True)
@@ -148,14 +281,17 @@ def upload_file(
 
     try:
         frames = read_spreadsheet(destination)
-        sheet = select_sheet(frames)
+        _cache_workbook(file_id, frames)
+        sheet = next(iter(frames))
         frame = frames[sheet]
-        header_row = find_header_row(frame)
-        suggested, confidence = suggest_mapping(frame, header_row)
-        issues = validate_mapping(suggested, frame, header_row, sheet)
-        headers = original_headers(frame, header_row)
-        preview = _preview_rows(frame, header_row)
-        missing = [f for f in REQUIRED_MAPPING_FIELDS if getattr(suggested, f) is None]
+        sheet_preview = _mapping_for_sheet(sheet, frame)
+        header_row = sheet_preview.header_row
+        suggested_mapping = sheet_preview.mapping
+        missing = [
+            field
+            for field in REQUIRED_MAPPING_FIELDS
+            if suggested_mapping.get(field) is None
+        ]
 
         crud.create_uploaded_file(
             db,
@@ -168,13 +304,16 @@ def upload_file(
         )
     except ImportError as exc:
         _unlink(destination)
+        _drop_cached_workbook(file_id)
         logger.exception("Thiếu thư viện đọc file")
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(exc)) from exc
     except ValueError as exc:
         _unlink(destination)
+        _drop_cached_workbook(file_id)
         raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
         _unlink(destination)
+        _drop_cached_workbook(file_id)
         db.rollback()
         logger.exception("Không xử lý được file upload")
         raise HTTPException(
@@ -186,14 +325,37 @@ def upload_file(
         file_id=file_id,
         status=ImportStatus.NEEDS_MAPPING if missing else ImportStatus.NEEDS_CONFIRMATION,
         sheet=sheet,
-        sheets=list(frames),
+        sheets=_sheet_options(frames),
         header_row=header_row,
-        headers=headers,
-        mapping=suggested.model_dump(),
-        confidence=confidence,
-        preview=preview,
-        issues=issues,
+        headers=sheet_preview.headers,
+        mapping=sheet_preview.mapping,
+        confidence=sheet_preview.confidence,
+        preview=sheet_preview.preview,
+        issues=sheet_preview.issues,
     )
+
+
+@router.post(
+    "/upload/sheet",
+    response_model=SheetPreviewResponse,
+    summary="Đổi sheet và cập nhật ánh xạ cùng dữ liệu xem trước",
+)
+def select_upload_sheet(request: SelectSheetRequest) -> SheetPreviewResponse:
+    cached = _get_cached_workbook(request.file_id)
+    if cached is None:
+        raise HTTPException(
+            status.HTTP_410_GONE,
+            "Dữ liệu workbook trong bộ nhớ đã hết hạn; vui lòng tải file lên lại.",
+        )
+    frame = cached.frames.get(request.sheet_name)
+    if frame is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy sheet")
+    if try_find_header_row(frame) is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Sheet rỗng hoặc không dò được dòng tiêu đề.",
+        )
+    return _mapping_for_sheet(request.sheet_name, frame)
 
 
 @router.post(
@@ -282,4 +444,5 @@ def delete_upload(file_id: str, db: Session = Depends(get_db)) -> None:
     stored_path = crud.delete_uploaded_file(db, file_id)
     if stored_path is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy file_id")
+    _drop_cached_workbook(file_id)
     _unlink(Path(stored_path))

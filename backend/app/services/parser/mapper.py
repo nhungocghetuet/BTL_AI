@@ -149,6 +149,21 @@ def find_header_row(frame: pd.DataFrame, max_rows: int = 30) -> int:
     return best_row
 
 
+def try_find_header_row(frame: pd.DataFrame, max_rows: int = 30) -> int | None:
+    """Return a likely header row only when at least one known column is present."""
+    if frame.empty:
+        return None
+
+    best_row: int | None = None
+    best_score = 0.0
+    for row_index in range(min(max_rows, len(frame))):
+        score = _row_score(_row_headers(frame, row_index))
+        if score > best_score:
+            best_row = row_index
+            best_score = score
+    return best_row
+
+
 def suggest_mapping(
     frame: pd.DataFrame, header_row: int | None = None
 ) -> tuple[ColumnMapping, dict[str, float]]:

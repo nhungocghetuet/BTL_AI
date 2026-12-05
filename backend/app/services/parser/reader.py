@@ -59,7 +59,7 @@ def read_spreadsheet(
 
     - Ô trống là NaN/None (xử lý thống nhất bằng ``is_blank``).
     - ``sheet_name`` có thể là tên hoặc chỉ số; khóa trả về luôn là tên sheet thật.
-    - Sheet rỗng bị bỏ qua.
+    - Giữ cả sheet rỗng để giao diện có thể hiển thị và vô hiệu hóa lựa chọn đó.
     """
 
     source = Path(path)
@@ -100,9 +100,10 @@ def read_spreadsheet(
         result: dict[str, pd.DataFrame] = {}
         for name in targets:
             frame = _trim(workbook.parse(name, header=None, dtype=object))
-            if not frame.empty:
-                result[name] = frame
+            result[name] = frame
 
-    if not result:
+    if not result or all(frame.empty for frame in result.values()):
+        if result:
+            return result
         raise ValueError("Không tìm thấy dữ liệu trong file")
     return result

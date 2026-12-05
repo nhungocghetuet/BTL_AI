@@ -36,7 +36,22 @@ export interface UploadResponse {
   mapping: Record<string, string | null>
   preview: string[][]
   sheet?: string 
+  sheets: SheetOption[]
   header_row?: number
+}
+
+export interface SheetOption {
+  name: string
+  selectable: boolean
+  row_count: number
+}
+
+export interface SheetPreview {
+  sheet: string
+  header_row: number | null
+  headers: string[]
+  mapping: Record<string, string | null>
+  preview: string[][]
 }
 
 // ===== Ràng buộc (khớp backend/app/schemas/constraints.py) =====
