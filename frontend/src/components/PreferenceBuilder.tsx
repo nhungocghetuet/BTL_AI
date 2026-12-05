@@ -31,7 +31,9 @@ export default function PreferenceBuilder() {
   const word = unit === 'ca' ? 'Ca' : 'Tiết'
   const maxUnit = useMemo(() => {
     const used = courses.flatMap((c) => c.classes.flatMap((k) => k.sessions.flatMap((s) => s.periods)))
-    return Math.max(unit === 'ca' ? 4 : 12, ...used)
+    const defaultMax = unit === 'ca' ? 4 : 12
+    const supportedMax = unit === 'ca' ? 10 : 20
+    return Math.min(supportedMax, Math.max(defaultMax, ...used))
   }, [courses, unit])
 
   const update = (patch: Partial<OptimizerConstraints>) => setConstraints({ ...constraints, ...patch })

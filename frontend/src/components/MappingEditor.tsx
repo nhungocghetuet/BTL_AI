@@ -1,17 +1,32 @@
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { MAPPING_FIELDS } from '../constants'
+import type { SheetOption } from '../types'
 
 interface Props {
   headers: string[]
   mapping: Record<string, string | null>
   preview: string[][]
+  sheet?: string
+  sheets?: SheetOption[]
   loading?: boolean
+  onSheetChange?: (sheet: string) => void
   onChange: (field: string, column: string | null) => void
   onConfirm: () => void
   onBack: () => void
 }
 
-export default function MappingEditor({ headers, mapping, preview, loading, onChange, onConfirm, onBack }: Props) {
+export default function MappingEditor({
+  headers,
+  mapping,
+  preview,
+  sheet,
+  sheets = [],
+  loading,
+  onSheetChange,
+  onChange,
+  onConfirm,
+  onBack,
+}: Props) {
   const missing = MAPPING_FIELDS.filter((f) => f.required && !mapping[f.key])
   const canConfirm = missing.length === 0 && !loading
   const usedColumns = new Set(Object.values(mapping).filter(Boolean) as string[])
@@ -25,6 +40,33 @@ export default function MappingEditor({ headers, mapping, preview, loading, onCh
           Hệ thống đã tự đoán cột nào là gì. Hãy kiểm tra và sửa lại nếu có chỗ sai.
         </p>
       </div>
+
+      {sheets.length > 1 && onSheetChange && (
+        <div className="space-y-1.5">
+          <label htmlFor="workbook-sheet" className="block text-sm font-medium text-wedding">
+            Sheet
+          </label>
+          <select
+            id="workbook-sheet"
+            value={sheet ?? ''}
+            onChange={(event) => onSheetChange(event.target.value)}
+            disabled={loading}
+            aria-describedby="workbook-sheet-help"
+            className="field sheet-select"
+          >
+            {sheets.map((option) => (
+              <option key={option.name} value={option.name} disabled={!option.selectable}>
+                {option.selectable
+                  ? `${option.name} (${option.row_count} dòng dữ liệu)`
+                  : `${option.name} (không có dữ liệu)`}
+              </option>
+            ))}
+          </select>
+          <p id="workbook-sheet-help" className="text-xs text-ink/60">
+            Chọn sheet để tự dò lại tiêu đề, ánh xạ cột và dữ liệu xem trước.
+          </p>
+        </div>
+      )}
 
       <div className="card divide-y divide-celestia overflow-hidden">
         {MAPPING_FIELDS.map((f) => {

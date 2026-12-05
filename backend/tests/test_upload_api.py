@@ -16,6 +16,7 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from openpyxl import Workbook  # noqa: E402
 
+import app.api.upload as upload_api  # noqa: E402
 from app.api.upload import router  # noqa: E402
 from app.db.session import init_db  # noqa: E402
 
@@ -56,6 +57,24 @@ def make_xlsx(rows=ROWS, headers=HEADERS, title_rows=1) -> bytes:
     return buf.getvalue()
 
 
+def make_multisheet_xlsx() -> bytes:
+    wb = Workbook()
+    empty = wb.active
+    empty.title = "Rỗng"
+    data = wb.create_sheet("Thời khóa biểu")
+    data.append(["Thời khóa biểu HK1"])
+    data.append(HEADERS)
+    data.append(ROWS[0])
+    data.append([None] * len(HEADERS))
+    data.append(ROWS[1])
+    unknown = wb.create_sheet("Ghi chú")
+    unknown.append(["Ghi chú", "Nội dung"])
+    unknown.append(["Kỳ học", "HK1"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def upload(client, data: bytes, name="tkb.xlsx", ctype=XLSX):
     return client.post("/api/upload", files={"file": (name, data, ctype)})
 
@@ -76,6 +95,52 @@ def test_upload_suggests_mapping(client):
     # file được lưu bằng tên server tạo
     saved = list(Path(os.environ["UPLOAD_DIR"]).glob(f"{body['file_id']}.*"))
     assert len(saved) == 1
+
+
+def test_upload_lists_sheets_and_counts_nonblank_data_rows(client, monkeypatch):
+    response = upload(client, make_multisheet_xlsx())
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["sheet"] == "Rỗng"
+    assert body["sheets"] == [
+        {"name": "Rỗng", "selectable": False, "row_count": 0},
+        {"name": "Thời khóa biểu", "selectable": True, "row_count": 2},
+        {"name": "Ghi chú", "selectable": False, "row_count": 0},
+    ]
+    assert body["header_row"] is None
+
+    def fail_if_read_again(*_args, **_kwargs):
+        pytest.fail("Workbook should only be read once for sheet switching")
+
+    monkeypatch.setattr(upload_api, "read_spreadsheet", fail_if_read_again)
+    switched = client.post(
+        "/api/upload/sheet",
+        json={"file_id": body["file_id"], "sheet_name": "Thời khóa biểu"},
+    )
+    assert switched.status_code == 200, switched.text
+    selected = switched.json()
+    assert selected["sheet"] == "Thời khóa biểu"
+    assert selected["header_row"] == 1
+    assert selected["mapping"]["course_id"] == "Mã HP"
+    expected_preview = [
+        [str(value) for value in row]
+        for row in (ROWS[0], ROWS[1])
+    ]
+    assert selected["preview"] == expected_preview
+
+
+def test_sheet_switch_rejects_empty_or_unknown_sheet(client):
+    response = upload(client, make_multisheet_xlsx()).json()
+    empty = client.post(
+        "/api/upload/sheet",
+        json={"file_id": response["file_id"], "sheet_name": "Rỗng"},
+    )
+    assert empty.status_code == 422
+    unknown = client.post(
+        "/api/upload/sheet",
+        json={"file_id": response["file_id"], "sheet_name": "Không tồn tại"},
+    )
+    assert unknown.status_code == 404
 
 
 def test_confirm_save_and_read_back(client):

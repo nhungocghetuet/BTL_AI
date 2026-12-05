@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import FileDropzone from '../components/FileDropzone'
 import MappingEditor from '../components/MappingEditor'
-import { uploadFile, confirmMapping } from '../api/client'
+import { uploadFile, confirmMapping, selectUploadSheet } from '../api/client'
 import { getErrorMessage } from '../lib/errors'
 import { useApp } from '../store/useAppStore'
 import type { UploadResponse } from '../types'
@@ -53,6 +53,32 @@ export default function UploadPage() {
     }
   }
 
+  const handleSheetChange = async (sheetName: string) => {
+    if (!uploaded || sheetName === uploaded.sheet || loading) return
+    setLoading(true)
+    setError(null)
+    try {
+      const selectedSheet = await selectUploadSheet(uploaded.file_id, sheetName)
+      setUploaded((current) =>
+        current
+          ? {
+              ...current,
+              sheet: selectedSheet.sheet,
+              header_row: selectedSheet.header_row ?? undefined,
+              headers: selectedSheet.headers,
+              mapping: selectedSheet.mapping,
+              preview: selectedSheet.preview,
+            }
+          : current,
+      )
+      setMapping(selectedSheet.mapping)
+    } catch (e) {
+      setError(getErrorMessage(e, 'Không đọc được sheet đã chọn.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const handleBack = () => {
     setStep('drop')
     setUploaded(null)
@@ -83,7 +109,10 @@ export default function UploadPage() {
               headers={uploaded.headers}
               mapping={mapping}
               preview={uploaded.preview}
+              sheet={uploaded.sheet}
+              sheets={uploaded.sheets}
               loading={loading}
+              onSheetChange={handleSheetChange}
               onChange={(field, col) => setMapping((m) => ({ ...m, [field]: col }))}
               onConfirm={handleConfirm}
               onBack={handleBack}

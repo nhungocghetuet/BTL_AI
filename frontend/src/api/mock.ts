@@ -15,6 +15,8 @@ import { findConflicts } from '../lib/timetable'
 // ---------- Upload (chưa làm xong api/upload.py) ----------
 export const mockUpload: UploadResponse = {
   file_id: 'mock-123',
+  sheet: 'Sheet1',
+  sheets: [{ name: 'Sheet1', selectable: true, row_count: 3 }],
   headers: ['STT', 'Mã HP', 'Tên học phần', 'Mã LHP', 'Loại', 'Thứ', 'Tiết', 'Phòng', 'Giảng viên', 'Sĩ số'],
   mapping: {
         course_id: 'Mã HP',

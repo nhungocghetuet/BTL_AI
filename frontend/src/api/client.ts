@@ -4,6 +4,8 @@ import type {
   OptimizeResponse,
   OptimizerConstraints,
   PreferenceParseResult,
+  SheetOption,
+  SheetPreview,
   UploadResponse,
 } from '../types'
 import {
@@ -40,10 +42,19 @@ interface BackendUploadResponse {
   file_id: string
   status: string
   sheet?: string
+  sheets: SheetOption[]
   header_row?: number
   headers: string[]
   mapping: Record<string, string | null>
   preview: (Record<string, unknown> | unknown[])[]
+}
+
+interface BackendSheetPreview {
+  sheet: string
+  header_row: number | null
+  headers: string[]
+  mapping: Record<string, string | null>
+  preview: unknown[][]
 }
 
 export async function uploadFile(file: File): Promise<UploadResponse> {
@@ -66,7 +77,33 @@ export async function uploadFile(file: File): Promise<UploadResponse> {
           return v == null ? '' : String(v)
         }),
   )
-  return { file_id: d.file_id, sheet: d.sheet, header_row: d.header_row, headers, mapping: d.mapping, preview }
+  return {
+    file_id: d.file_id,
+    sheet: d.sheet,
+    sheets: d.sheets ?? [],
+    header_row: d.header_row,
+    headers,
+    mapping: d.mapping,
+    preview,
+  }
+}
+
+export async function selectUploadSheet(file_id: string, sheet_name: string): Promise<SheetPreview> {
+  const { data } = await api.post<BackendSheetPreview>(`${PREFIX}/upload/sheet`, {
+    file_id,
+    sheet_name,
+  })
+  const allHeaders = data.headers ?? []
+  const keep = allHeaders.map((header, index) => (header ? index : -1)).filter((index) => index >= 0)
+  return {
+    sheet: data.sheet,
+    header_row: data.header_row,
+    headers: keep.map((index) => allHeaders[index]),
+    mapping: data.mapping,
+    preview: (data.preview ?? []).map((row) =>
+      keep.map((index) => (row[index] == null ? '' : String(row[index]))),
+    ),
+  }
 }
 
 export async function confirmMapping(
