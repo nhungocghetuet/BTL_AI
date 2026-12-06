@@ -7,8 +7,13 @@ from app.schemas.constraints import (
     CourseLecturerRule,
     DailyLoadLimit,
     DayRelation,
+    DayRelationMode,
+    DayRelationsRule,
+    DaysCountRule,
     FixedSectionRule,
+    LecturerRule,
     OptimizerConstraints,
+    PinSectionRule,
     PreferenceMode,
     StudyDaysRule,
     TimeUnit as ConstraintTimeUnit,
@@ -18,6 +23,7 @@ from app.schemas.timetable import (
     Course,
     Meeting,
     SectionOption,
+    SectionGroup,
     TimetableData,
     TimeUnit,
     Weekday,
@@ -25,6 +31,7 @@ from app.schemas.timetable import (
 
 from app.api.optimize import OptimizeRequest, optimize_timetable
 from app.services.optimizer.model import build_cp_model
+from app.services.optimizer.explanations import build_schedule_explanation
 from app.services.optimizer.topk import solve_top_k
 from app.services.ai.preference_parser import (
     SelectedCourse,
@@ -33,12 +40,17 @@ from app.services.ai.preference_parser import (
 )
 
 
-def scheduled(day: Weekday, start: int = 1, end: int | None = None) -> Meeting:
+def scheduled(
+    day: Weekday,
+    start: int = 1,
+    end: int | None = None,
+    unit: TimeUnit = TimeUnit.PERIOD,
+) -> Meeting:
     return Meeting(
         weekday=day,
         start_unit=start,
         end_unit=start if end is None else end,
-        time_unit=TimeUnit.PERIOD,
+        time_unit=unit,
     )
 
 
@@ -67,8 +79,11 @@ def section(
     )
 
 
-def timetable(*courses: Course) -> TimetableData:
-    return TimetableData(time_unit=TimeUnit.PERIOD, courses=list(courses))
+def timetable(
+    *courses: Course,
+    unit: TimeUnit = TimeUnit.PERIOD,
+) -> TimetableData:
+    return TimetableData(time_unit=unit, courses=list(courses))
 
 
 def course(course_id: str, *sections: SectionOption) -> Course:
@@ -93,6 +108,493 @@ class FakeLLM:
 
 
 class OptimizerExtendedConstraintTests(unittest.TestCase):
+    def test_new_lecturer_rule_is_accent_insensitive_and_wildcard_aware(self):
+        data = timetable(
+            course(
+                "A",
+                section("A", "A1", scheduled(Weekday.MONDAY), lecturer="Nguyễn Ánh"),
+                section("A", "A2", scheduled(Weekday.TUESDAY), lecturer="Trần Minh"),
+            ),
+            course(
+                "B",
+                section("B", "B1", scheduled(Weekday.WEDNESDAY), lecturer="Nguyen Anh"),
+                section("B", "B2", scheduled(Weekday.THURSDAY), lecturer="Lê Lan"),
+            ),
+        )
+        result = solve(
+            data,
+            ["A", "B"],
+            OptimizerConstraints(
+                lecturer_rules=[
+                    LecturerRule(
+                        course_id="*",
+                        lecturer="Nguyen Anh",
+                        mode=PreferenceMode.PREFER,
+                        strength=ConstraintStrength.HARD,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(
+            {section_id for _, section_id in result.solutions[0].selected_sections},
+            {"A1", "B1"},
+        )
+
+        infeasible = solve(
+            timetable(
+                course(
+                    "A",
+                    section("A", "A1", scheduled(Weekday.MONDAY), lecturer="Nguyễn Ánh"),
+                )
+            ),
+            ["A"],
+            OptimizerConstraints(
+                lecturer_rules=[
+                    LecturerRule(
+                        course_id="A",
+                        lecturer="Nguyen Anh",
+                        mode=PreferenceMode.AVOID,
+                        strength=ConstraintStrength.HARD,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(infeasible.status, "INFEASIBLE")
+
+        unknown_metadata = solve(
+            timetable(
+                course("A", section("A", "A1", scheduled(Weekday.MONDAY)))
+            ),
+            ["A"],
+            OptimizerConstraints(
+                lecturer_rules=[
+                    LecturerRule(
+                        course_id="A",
+                        lecturer="Nguyen Anh",
+                        mode=PreferenceMode.PREFER,
+                        strength=ConstraintStrength.HARD,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(unknown_metadata.status, "OPTIMAL")
+        self.assertTrue(
+            any("thiếu dữ liệu" in warning for warning in unknown_metadata.solutions[0].warnings)
+        )
+
+    def test_soft_lecturer_rule_ranks_matching_class_and_keeps_unknown_data(self):
+        result = solve(
+            timetable(
+                course(
+                    "A",
+                    section("A", "target", scheduled(Weekday.MONDAY), lecturer="Nguyễn Ánh"),
+                    section("A", "other", scheduled(Weekday.TUESDAY), lecturer="Trần Minh"),
+                    section("A", "unknown", scheduled(Weekday.WEDNESDAY)),
+                )
+            ),
+            ["A"],
+            OptimizerConstraints(
+                lecturer_rules=[
+                    LecturerRule(
+                        course_id="A",
+                        lecturer="Nguyen Anh",
+                        mode=PreferenceMode.PREFER,
+                        strength=ConstraintStrength.SOFT,
+                        weight=3,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(result.solutions[0].selected_sections[0][1], "target")
+
+    def test_days_count_hard_bounds_and_infeasible_exact_count(self):
+        data = timetable(
+            course(
+                "A",
+                section("A", "mon", scheduled(Weekday.MONDAY)),
+                section("A", "tue", scheduled(Weekday.TUESDAY)),
+            ),
+            course(
+                "B",
+                section("B", "mon", scheduled(Weekday.MONDAY, 2)),
+                section("B", "wed", scheduled(Weekday.WEDNESDAY)),
+            ),
+        )
+        result = solve(
+            data,
+            ["A", "B"],
+            OptimizerConstraints(
+                days_count=DaysCountRule(
+                    min_days=2,
+                    max_days=2,
+                    strength=ConstraintStrength.HARD,
+                )
+            ),
+        )
+        self.assertEqual(result.status, "OPTIMAL")
+        self.assertEqual(result.solutions[0].objective_value, 0)
+
+        impossible = solve(
+            timetable(course("A", section("A", "mon", scheduled(Weekday.MONDAY)))),
+            ["A"],
+            OptimizerConstraints(
+                days_count=DaysCountRule(
+                    min_days=2,
+                    max_days=2,
+                    strength=ConstraintStrength.HARD,
+                )
+            ),
+        )
+        self.assertEqual(impossible.status, "INFEASIBLE")
+
+    def test_soft_days_count_penalizes_distance_from_range(self):
+        result = solve(
+            timetable(
+                course(
+                    "A",
+                    section("A", "one-day", scheduled(Weekday.MONDAY)),
+                    section(
+                        "A",
+                        "two-days",
+                        scheduled(Weekday.MONDAY),
+                        scheduled(Weekday.TUESDAY),
+                    ),
+                )
+            ),
+            ["A"],
+            OptimizerConstraints(
+                days_count=DaysCountRule(
+                    min_days=2,
+                    strength=ConstraintStrength.SOFT,
+                    weight=4,
+                )
+            ),
+        )
+        self.assertEqual(result.solutions[0].selected_sections[0][1], "two-days")
+
+    def test_pin_sections_selects_parent_and_requested_child(self):
+        parent = section("A", "A01", scheduled(Weekday.MONDAY))
+        child_one = SectionOption(
+            section_id="A01.TH1",
+            course_id="A",
+            course_name="A",
+            meetings=[scheduled(Weekday.TUESDAY)],
+            parent_section_id="A01",
+        )
+        child_two = SectionOption(
+            section_id="A01.TH2",
+            course_id="A",
+            course_name="A",
+            meetings=[scheduled(Weekday.WEDNESDAY)],
+            parent_section_id="A01",
+        )
+        data = timetable(
+            Course(
+                course_id="A",
+                course_name="A",
+                sections=[parent, child_one, child_two],
+                groups=[
+                    SectionGroup(
+                        group_id="A01",
+                        course_id="A",
+                        parent_section_id="A01",
+                        child_section_ids=["A01.TH1", "A01.TH2"],
+                    )
+                ],
+            )
+        )
+        result = solve(
+            data,
+            ["A"],
+            OptimizerConstraints(
+                pin_sections=[
+                    PinSectionRule(course_id="A", section_id="A01.TH2")
+                ]
+            ),
+        )
+        self.assertEqual(
+            set(result.solutions[0].selected_sections),
+            {("A", "A01"), ("A", "A01.TH2")},
+        )
+
+        parent_pin = solve(
+            data,
+            ["A"],
+            OptimizerConstraints(
+                pin_sections=[PinSectionRule(course_id="A", section_id="A01")]
+            ),
+        )
+        self.assertIn(("A", "A01"), parent_pin.solutions[0].selected_sections)
+        self.assertEqual(
+            sum(
+                section_id.startswith("A01.TH")
+                for _, section_id in parent_pin.solutions[0].selected_sections
+            ),
+            1,
+        )
+
+        conflict = solve(
+            data,
+            ["A"],
+            OptimizerConstraints(
+                pin_sections=[
+                    PinSectionRule(course_id="A", section_id="A01.TH1"),
+                    PinSectionRule(course_id="A", section_id="A01.TH2"),
+                ]
+            ),
+        )
+        self.assertEqual(conflict.status, "INFEASIBLE")
+
+    def test_daily_load_units_and_minimum_excludes_days_off(self):
+        data = timetable(
+            course(
+                "A",
+                section(
+                    "A",
+                    "A1",
+                    scheduled(Weekday.MONDAY, 1, 2, TimeUnit.CA),
+                ),
+            ),
+            unit=TimeUnit.CA,
+        )
+        result = solve(
+            data,
+            ["A"],
+            OptimizerConstraints(
+                daily_load=DailyLoadLimit(
+                    unit=ConstraintTimeUnit.CA,
+                    min_per_day=2,
+                )
+            ),
+        )
+        self.assertEqual(result.status, "OPTIMAL")
+        self.assertEqual(result.solutions[0].objective_value, 0)
+
+        with self.assertRaisesRegex(ValueError, "UNIT_MISMATCH"):
+            build_cp_model(
+                timetable(course("A", section("A", "A1", scheduled(Weekday.MONDAY)))),
+                ["A"],
+                OptimizerConstraints(
+                    daily_load=DailyLoadLimit(
+                        unit=ConstraintTimeUnit.CA,
+                        max_per_day=2,
+                    )
+                ),
+            )
+
+        active_day_too_light = solve(
+            timetable(course("A", section("A", "A1", scheduled(Weekday.MONDAY)))),
+            ["A"],
+            OptimizerConstraints(
+                daily_load=DailyLoadLimit(
+                    unit=ConstraintTimeUnit.PERIOD,
+                    min_per_day=2,
+                )
+            ),
+        )
+        self.assertEqual(active_day_too_light.status, "INFEASIBLE")
+
+    def test_soft_daily_load_prefers_heavier_active_day_but_ignores_days_off(self):
+        result = solve(
+            timetable(
+                course(
+                    "A",
+                    section("A", "short", scheduled(Weekday.MONDAY)),
+                    section("A", "long", scheduled(Weekday.MONDAY, 1, 2)),
+                )
+            ),
+            ["A"],
+            OptimizerConstraints(
+                daily_load=DailyLoadLimit(
+                    unit=ConstraintTimeUnit.PERIOD,
+                    min_per_day=2,
+                    strength=ConstraintStrength.SOFT,
+                    weight=2,
+                )
+            ),
+        )
+        self.assertEqual(result.solutions[0].selected_sections[0][1], "long")
+        self.assertEqual(result.solutions[0].objective_value, 0)
+
+    def test_day_relations_hard_with_multiple_weekly_meetings_and_infeasible_case(self):
+        shared = solve(
+            timetable(
+                course(
+                    "A",
+                    section(
+                        "A",
+                        "A1",
+                        scheduled(Weekday.MONDAY),
+                        scheduled(Weekday.WEDNESDAY),
+                    ),
+                ),
+                course(
+                    "B",
+                    section(
+                        "B",
+                        "B1",
+                        scheduled(Weekday.MONDAY, 2),
+                        scheduled(Weekday.THURSDAY),
+                    ),
+                ),
+            ),
+            ["A", "B"],
+            OptimizerConstraints(
+                day_relations=[
+                    DayRelationsRule(
+                        courses=["A", "B"],
+                        relation=DayRelationMode.SAME_DAY,
+                        strength=ConstraintStrength.HARD,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(shared.status, "OPTIMAL")
+
+        impossible = solve(
+            timetable(
+                course(
+                    "A",
+                    section(
+                        "A",
+                        "A1",
+                        scheduled(Weekday.MONDAY),
+                        scheduled(Weekday.WEDNESDAY),
+                    ),
+                ),
+                course(
+                    "B",
+                    section(
+                        "B",
+                        "B1",
+                        scheduled(Weekday.TUESDAY),
+                        scheduled(Weekday.THURSDAY),
+                    ),
+                ),
+            ),
+            ["A", "B"],
+            OptimizerConstraints(
+                day_relations=[
+                    DayRelationsRule(
+                        courses=["A", "B"],
+                        relation=DayRelationMode.SAME_DAY,
+                        strength=ConstraintStrength.HARD,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(impossible.status, "INFEASIBLE")
+
+    def test_hard_different_day_relation_satisfied_and_infeasible(self):
+        separate = solve(
+            timetable(
+                course("A", section("A", "A1", scheduled(Weekday.MONDAY))),
+                course("B", section("B", "B1", scheduled(Weekday.TUESDAY))),
+            ),
+            ["A", "B"],
+            OptimizerConstraints(
+                day_relations=[
+                    DayRelationsRule(
+                        courses=["A", "B"],
+                        relation=DayRelationMode.DIFFERENT_DAY,
+                        strength=ConstraintStrength.HARD,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(separate.status, "OPTIMAL")
+
+        conflict = solve(
+            timetable(
+                course("A", section("A", "A1", scheduled(Weekday.MONDAY))),
+                course("B", section("B", "B1", scheduled(Weekday.MONDAY, 2))),
+            ),
+            ["A", "B"],
+            OptimizerConstraints(
+                day_relations=[
+                    DayRelationsRule(
+                        courses=["A", "B"],
+                        relation=DayRelationMode.DIFFERENT_DAY,
+                        strength=ConstraintStrength.HARD,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(conflict.status, "INFEASIBLE")
+
+    def test_soft_day_relation_affects_ranking(self):
+        result = solve(
+            timetable(
+                course("A", section("A", "A1", scheduled(Weekday.MONDAY))),
+                course(
+                    "B",
+                    section("B", "shared", scheduled(Weekday.MONDAY, 2)),
+                    section("B", "separate", scheduled(Weekday.TUESDAY)),
+                ),
+            ),
+            ["A", "B"],
+            OptimizerConstraints(
+                day_relations=[
+                    DayRelationsRule(
+                        courses=["A", "B"],
+                        relation=DayRelationMode.DIFFERENT_DAY,
+                        strength=ConstraintStrength.SOFT,
+                        weight=3,
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(result.solutions[0].selected_sections[1][1], "separate")
+
+    def test_explanation_reports_new_soft_rules_and_pinned_section(self):
+        data = timetable(
+            course(
+                "A",
+                section("A", "A1", scheduled(Weekday.MONDAY, 1, 2), lecturer="Dr. Minh"),
+            ),
+            course("B", section("B", "B1", scheduled(Weekday.TUESDAY))),
+        )
+        constraints = OptimizerConstraints(
+            lecturer_rules=[
+                LecturerRule(
+                    course_id="A",
+                    lecturer="Dr. Lan",
+                    mode=PreferenceMode.PREFER,
+                    strength=ConstraintStrength.SOFT,
+                    weight=2,
+                )
+            ],
+            days_count=DaysCountRule(
+                min_days=3,
+                strength=ConstraintStrength.SOFT,
+                weight=2,
+            ),
+            daily_load=DailyLoadLimit(
+                unit=ConstraintTimeUnit.PERIOD,
+                max_per_day=1,
+                strength=ConstraintStrength.SOFT,
+                weight=2,
+            ),
+            day_relations=[
+                DayRelationsRule(
+                    courses=["A", "B"],
+                    relation=DayRelationMode.SAME_DAY,
+                    strength=ConstraintStrength.SOFT,
+                    weight=2,
+                )
+            ],
+            pin_sections=[PinSectionRule(course_id="A", section_id="A1")],
+        )
+        context = build_cp_model(data, ["A", "B"], constraints)
+        result = solve_top_k(context, 1, max_time_seconds=1, num_workers=1)
+        explanation = build_schedule_explanation(context, result.solutions[0])
+        joined = " ".join(explanation)
+        self.assertIn("Dr. Lan", joined)
+        self.assertIn("ít nhất 3 ngày", joined)
+        self.assertIn("tối đa 1 tiết/ngày", joined)
+        self.assertIn("có ngày học chung", joined)
+        self.assertIn("cố định môn A vào lớp A1", joined)
+
     def test_lecturer_match_is_required_but_unmatched_name_warns_and_is_ignored(self):
         data = timetable(
             course(

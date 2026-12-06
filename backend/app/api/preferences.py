@@ -16,7 +16,13 @@ class PreferenceParseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=1, max_length=2000)
-    selected_courses: list[SelectedCourse] = Field(default_factory=list)
+    selected_courses: list[SelectedCourse] = Field(
+        default_factory=list,
+        description=(
+            "Optional course metadata. Each course may include its available "
+            "sections and lecturer names for validating parsed preferences."
+        ),
+    )
 
     @field_validator("text")
     @classmethod

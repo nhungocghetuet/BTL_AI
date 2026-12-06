@@ -66,14 +66,10 @@ export default function TimetableGrid({ sessions, unit = 'ca' }: { sessions: Pla
           {periods.map((p) => (
             <div
               key={`label-${p}`}
-              className={`border-t bg-ice px-1 pt-1 text-xs text-ink/70 ${
-                !isCa && p === 7 ? 'border-t-2 border-t-king/60' : 'border-t-celestia'
-              }`}
+              className="border-t border-t-celestia bg-ice px-1 pt-1 text-xs text-ink/70"
               style={{ gridColumn: 1, gridRow: p + 1 }}
             >
               <div>{isCa ? 'Ca' : 'Tiết'} {p}</div>
-              {!isCa && p === 1 && <div className="font-semibold text-king">Sáng</div>}
-              {!isCa && p === 7 && <div className="font-semibold text-king">Chiều</div>}
             </div>
           ))}
 
@@ -81,9 +77,7 @@ export default function TimetableGrid({ sessions, unit = 'ca' }: { sessions: Pla
             days.map((d, i) => (
               <div
                 key={`cell-${p}-${d}`}
-                className={`row-hover border-l border-t border-l-celestia ${
-                  !isCa && p === 7 ? 'border-t-2 border-t-king/60' : 'border-t-celestia'
-                }`}
+                className="row-hover border-l border-t border-l-celestia border-t-celestia"
                 style={{ gridColumn: i + 2, gridRow: p + 1 }}
               />
             )),

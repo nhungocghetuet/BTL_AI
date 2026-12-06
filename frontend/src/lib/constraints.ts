@@ -12,6 +12,15 @@ export const EMPTY_CONSTRAINTS: OptimizerConstraints = {
   soft_days_off: [],
   avoid_times: [],
   per_course: [],
+  lecturer_rules: [],
+  days_count: null,
+  pin_sections: [],
+  day_relations: [],
+  per_course_lecturer: [],
+  fixed_sections: [],
+  study_days: null,
+  daily_load: null,
+  course_day_relations: [],
   weights: { compact_days: 0, avoid_gaps: 0 },
 }
 
@@ -52,6 +61,10 @@ export const ISSUE_LABEL: Record<IssueCode, string> = {
   UNIT_MISMATCH: 'Sai đơn vị (tiết/ca)',
   OUT_OF_RANGE: 'Ngoài phạm vi',
   UNKNOWN_COURSE: 'Không tìm thấy môn học',
+  UNKNOWN_SECTION: 'Không tìm thấy lớp học phần',
+  UNKNOWN_LECTURER: 'Không tìm thấy giảng viên',
+  MISSING_LECTURER_DATA: 'Thiếu dữ liệu giảng viên',
+  MISSING_SCHEDULE_DATA: 'Thiếu dữ liệu lịch học',
 }
 
 function describeTarget(t: TimeTarget): string {
@@ -79,6 +92,8 @@ export function buildChips(c: OptimizerConstraints, courses: Course[]): Chip[] {
   const chips: Chip[] = []
   const courseName = (id: string) =>
     courses.find((x) => x.course_code === id)?.course_name ?? id
+  const strengthLabel = (strength: 'hard' | 'soft') =>
+    strength === 'hard' ? 'bắt buộc' : 'ưu tiên'
 
   c.hard_days_off.forEach((d, i) =>
     chips.push({
@@ -123,6 +138,119 @@ export function buildChips(c: OptimizerConstraints, courses: Course[]): Chip[] {
       remove: (x) => ({ ...x, per_course: x.per_course.filter((_, j) => j !== i) }),
     }),
   )
+  c.lecturer_rules.forEach((r, i) => {
+    const course = r.course_id === '*' ? 'Mọi môn' : courseName(r.course_id)
+    chips.push({
+      id: `lr-${i}`,
+      kind: r.strength,
+      label: `${course}: ${r.mode === 'avoid' ? 'tránh' : 'học với'} ${r.lecturer} (${strengthLabel(r.strength)})`,
+      weight: r.weight ?? undefined,
+      remove: (x) => ({
+        ...x,
+        lecturer_rules: x.lecturer_rules.filter((_, j) => j !== i),
+      }),
+    })
+  })
+  if (c.days_count)
+    chips.push({
+      id: 'days-count',
+      kind: c.days_count.strength,
+      label:
+        c.days_count.min_days !== null &&
+        c.days_count.min_days === c.days_count.max_days
+          ? `Học ${c.days_count.min_days} ngày/tuần (${strengthLabel(c.days_count.strength)})`
+          : c.days_count.min_days !== null && c.days_count.max_days !== null
+            ? `Học ${c.days_count.min_days}–${c.days_count.max_days} ngày/tuần (${strengthLabel(c.days_count.strength)})`
+            : c.days_count.min_days !== null
+              ? `Học ít nhất ${c.days_count.min_days} ngày/tuần (${strengthLabel(c.days_count.strength)})`
+              : `Học tối đa ${c.days_count.max_days} ngày/tuần (${strengthLabel(c.days_count.strength)})`,
+      weight: c.days_count.weight ?? undefined,
+      remove: (x) => ({ ...x, days_count: null }),
+    })
+  c.pin_sections.forEach((r, i) =>
+    chips.push({
+      id: `pin-${i}`,
+      kind: 'hard',
+      label: `${courseName(r.course_id)}: giữ lớp ${r.section_id} (bắt buộc)`,
+      remove: (x) => ({
+        ...x,
+        pin_sections: x.pin_sections.filter((_, j) => j !== i),
+      }),
+    }),
+  )
+  c.per_course_lecturer.forEach((r, i) =>
+    chips.push({
+      id: `pcl-${i}`,
+      kind: r.strength,
+      label: `${courseName(r.course_id)}: ${r.mode === 'prefer' ? 'học với' : 'tránh'} ${r.lecturer}`,
+      weight: r.weight ?? undefined,
+      remove: (x) => ({
+        ...x,
+        per_course_lecturer: x.per_course_lecturer.filter((_, j) => j !== i),
+      }),
+    }),
+  )
+  c.fixed_sections.forEach((r, i) =>
+    chips.push({
+      id: `fs-${i}`,
+      kind: r.strength,
+      label: `${courseName(r.course_id)}: chọn lớp ${r.section_id}`,
+      weight: r.weight ?? undefined,
+      remove: (x) => ({
+        ...x,
+        fixed_sections: x.fixed_sections.filter((_, j) => j !== i),
+      }),
+    }),
+  )
+  if (c.study_days)
+    chips.push({
+      id: 'study-days',
+      kind: c.study_days.strength,
+      label: `Học ${c.study_days.operator === 'exactly' ? 'đúng' : c.study_days.operator === 'at_most' ? 'tối đa' : 'ít nhất'} ${c.study_days.count} ngày`,
+      weight: c.study_days.weight ?? undefined,
+      remove: (x) => ({ ...x, study_days: null }),
+    })
+  if (c.daily_load)
+    chips.push({
+      id: 'daily-load',
+      kind: c.daily_load.strength,
+      label: `Mỗi ngày ${
+        [
+          c.daily_load.min_per_day !== null ? `ít nhất ${c.daily_load.min_per_day}` : '',
+          c.daily_load.max_per_day !== null ? `tối đa ${c.daily_load.max_per_day}` : '',
+        ]
+          .filter(Boolean)
+          .join(', ')
+      } ${c.daily_load.unit === 'ca' ? 'ca' : 'tiết'} (${strengthLabel(c.daily_load.strength)})`,
+      weight: c.daily_load.weight ?? undefined,
+      remove: (x) => ({ ...x, daily_load: null }),
+    })
+  c.day_relations.forEach((r, i) =>
+    chips.push({
+      id: `day-relation-${i}`,
+      kind: r.strength,
+      label: `${r.courses.map(courseName).join(' và ')}: ${
+        r.relation === 'same_day' ? 'cùng ngày' : 'không học chung ngày'
+      } (${strengthLabel(r.strength)})`,
+      weight: r.weight ?? undefined,
+      remove: (x) => ({
+        ...x,
+        day_relations: x.day_relations.filter((_, j) => j !== i),
+      }),
+    }),
+  )
+  c.course_day_relations.forEach((r, i) =>
+    chips.push({
+      id: `cdr-${i}`,
+      kind: r.strength,
+      label: `${courseName(r.course_a_id)} và ${courseName(r.course_b_id)}: ${r.relation === 'share_day' ? 'học chung ngày' : 'không học cùng ngày'}`,
+      weight: r.weight ?? undefined,
+      remove: (x) => ({
+        ...x,
+        course_day_relations: x.course_day_relations.filter((_, j) => j !== i),
+      }),
+    }),
+  )
   if (c.weights.compact_days > 0)
     chips.push({
       id: 'w-compact',
@@ -151,24 +279,10 @@ export function dataUnit(courses: Course[]): DataUnit {
   return courses.find((c) => c.time_unit)?.time_unit === 'period' ? 'period' : 'ca'
 }
 
-const uniqueBy = <T,>(xs: T[]): T[] => {
-  const seen = new Set<string>()
-  return xs.filter((x) => {
-    const k = JSON.stringify(x)
-    if (seen.has(k)) return false
-    seen.add(k)
-    return true
-  })
-}
-
-/** Gộp hai bộ ràng buộc (bỏ trùng), dùng khi kết hợp yêu cầu gõ chữ với yêu cầu chọn tay. */
+/** Dùng kết quả phân tích mới; giữ trọng số do hai thanh trượt điều khiển. */
 export function mergeConstraints(a: OptimizerConstraints, b: OptimizerConstraints): OptimizerConstraints {
   return {
-    hard_days_off: [...new Set([...a.hard_days_off, ...b.hard_days_off])],
-    hard_time_rules: uniqueBy([...a.hard_time_rules, ...b.hard_time_rules]),
-    soft_days_off: uniqueBy([...a.soft_days_off, ...b.soft_days_off]),
-    avoid_times: uniqueBy([...a.avoid_times, ...b.avoid_times]),
-    per_course: uniqueBy([...a.per_course, ...b.per_course]),
+    ...b,
     weights: {
       compact_days: Math.max(a.weights.compact_days, b.weights.compact_days),
       avoid_gaps: Math.max(a.weights.avoid_gaps, b.weights.avoid_gaps),

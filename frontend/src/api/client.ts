@@ -133,6 +133,23 @@ function weeklyMeetingCount(c: Course): number | undefined {
   return counts.length === 1 && counts[0] >= 1 ? counts[0] : undefined
 }
 
+const WEEKDAY_BY_NUMBER = [
+  '',
+  '',
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+  'SUNDAY',
+] as const
+
+function normalizedWeekday(day: number | Course['classes'][number]['sessions'][number]['day']) {
+  if (typeof day === 'number') return WEEKDAY_BY_NUMBER[day] || null
+  return day
+}
+
 /**
  * Khớp class SelectedCourse trong backend/app/services/ai/preference_parser.py
  * (extra="forbid" nên không được gửi thêm trường khác).
@@ -142,13 +159,30 @@ function toSelectedCourse(c: Course) {
     course_id: c.course_code,
     course_name: c.course_name.trim() || c.course_code,
     weekly_meeting_count: weeklyMeetingCount(c), // undefined sẽ bị bỏ khỏi JSON
+    time_unit: c.time_unit,
+    sections: c.classes.map((section) => {
+      const confirmed = section.sessions.map((session) => ({
+        weekday: normalizedWeekday(session.day),
+        has_time: session.periods.length > 0,
+      }))
+      return {
+        section_id: section.class_code,
+        lecturer: section.lecturer ?? null,
+        confirmed_days: [...new Set(
+          confirmed.flatMap((meeting) => meeting.weekday ? [meeting.weekday] : []),
+        )],
+        schedule_complete:
+          confirmed.length > 0 &&
+          confirmed.every((meeting) => meeting.weekday !== null && meeting.has_time),
+      }
+    }),
   }
 }
 
 export async function parsePreferences(text: string, courses: Course[]): Promise<PreferenceParseResult> {
   if (MOCK_PREFERENCES) {
     await sleep(500)
-    return mockParsePreferences(text)
+    return mockParsePreferences(text, courses)
   }
   return (await api.post(`${PREFIX}/parse-preferences`, { text, selected_courses: courses.map(toSelectedCourse) }))
     .data
