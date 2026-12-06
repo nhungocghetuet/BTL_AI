@@ -113,56 +113,6 @@ input[type='checkbox'] {
     font-size: 0.75rem;
     line-height: 1rem;
   }
-    /* Nút kiểu "bóng chấm": chữ nhật bo góc nhỏ, viền mảnh, bóng là các chấm li ti */
-  .btn-dot {
-    position: relative;
-    isolation: isolate;
-    margin: 0 4px 4px 0; /* chừa chỗ cho bóng chấm */
-    padding: 0.3rem 0.8rem;
-    border: 0;
-    border-radius: 0.5rem;
-    background: transparent;
-    cursor: pointer;
-    transition: transform 0.1s ease;
-  }
-  .btn-dot::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border: 2px solid var(--color-pim);
-    border-radius: 0.5rem;
-    background: #fff;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
-  }
-  .btn-dot::after {
-    content: '';
-    position: absolute;
-    inset: 4px -4px -4px 4px;
-    z-index: -2;
-    border-radius: 0.5rem;
-    background-image: radial-gradient(circle, var(--color-pim) 1.1px, transparent 1.5px);
-    background-size: 4px 4px;
-  }
-  .btn-dot:hover::before {
-    background: var(--color-mint);
-  }
-  .btn-dot:active {
-    transform: translate(2px, 2px);
-  }
-  .btn-dot:focus-visible {
-    outline: 3px solid var(--color-bird);
-    outline-offset: 3px;
-  }
-  /* Đang chọn: nền navy (chữ trắng do component đặt) */
-  .btn-dot[data-on='true']::before {
-    background: var(--color-wedding);
-    border-color: var(--color-wedding);
-  }
-  /* Bắt buộc nghỉ: viền đỏ */
-  .btn-dot[data-hard='true']::before {
-    border-color: #ef4444;
-  }
     /* Khung kiểu "bóng chấm" (dùng bọc ngoài, KHÔNG đặt overflow trên chính nó) */
   .card-dot {
     position: relative;

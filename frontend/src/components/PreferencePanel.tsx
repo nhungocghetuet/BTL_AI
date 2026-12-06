@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, Loader2, Sparkles, X } from 'lucide-react'
 import { parsePreferences } from '../api/client'
-import { buildChips, ISSUE_LABEL } from '../lib/constraints'
+import { buildChips, ISSUE_LABEL, mergeConstraints } from '../lib/constraints'
 import PreferenceBuilder from './PreferenceBuilder'
 import { getErrorMessage } from '../lib/errors'
 import { useApp } from '../store/useAppStore'
@@ -29,7 +29,7 @@ export default function PreferencePanel() {
       // Chỉ gửi các môn đã chọn để prompt nhỏ, tránh lỗi 413
       const chosen = courses.filter((c) => selected.includes(c.course_code))
       const r = await parsePreferences(value, chosen)
-      setParsed(r)
+      setParsed({ ...r, constraints: mergeConstraints(constraints, r.constraints) })
     } catch (e) {
       setError(getErrorMessage(e, 'Không phân tích được yêu cầu. Vui lòng thử lại.'))
     } finally {
@@ -52,7 +52,7 @@ export default function PreferencePanel() {
           }}
           rows={4}
           maxLength={2000}
-          placeholder="Ví dụ: Mình muốn nghỉ thứ 7, không học ca 1, ưu tiên học Giải tích 1 vào thứ 2..."
+          placeholder="Ví dụ: nghỉ thứ 7, tránh tiết 1, ưu tiên học Giải tích vào thứ 2..."
           className="block w-full resize-none rounded-xl bg-transparent px-3 py-2.5 text-sm text-ink outline-none placeholder:text-ink/50"
         />
       </div>

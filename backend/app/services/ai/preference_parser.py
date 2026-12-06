@@ -171,6 +171,7 @@ async def parse_preferences(
             {
                 "course_id": course.course_id,
                 "course_name": course.course_name,
+                "time_unit": course.time_unit,
                 "section_ids": section_ids,
                 "lecturers": lecturers,
             }
@@ -207,6 +208,35 @@ async def parse_preferences(
         issues.append(
             PreferenceIssue(code=code, message=message, source_text=source_text)
         )
+
+    timetable_units = {course.time_unit for course in selected_courses}
+
+    def time_unit_matches(rule_unit: str) -> bool:
+        return (
+            len(timetable_units) == 1
+            and None not in timetable_units
+            and timetable_units == {rule_unit}
+        )
+
+    def validate_time_rules(rules: list, field_name: str) -> list:
+        valid = []
+        for rule in rules:
+            time_range = rule.target.time_range
+            if time_range is None or time_unit_matches(time_range.unit.value):
+                valid.append(rule)
+                continue
+            add_issue(
+                IssueCode.UNIT_MISMATCH,
+                "Đơn vị thời gian trong yêu cầu phải khớp đơn vị của thời khóa biểu "
+                "(ca hoặc tiết).",
+                time_range.unit.value,
+            )
+        setattr(result.constraints, field_name, valid)
+        return valid
+
+    validate_time_rules(result.constraints.hard_time_rules, "hard_time_rules")
+    validate_time_rules(result.constraints.avoid_times, "avoid_times")
+    validate_time_rules(result.constraints.per_course, "per_course")
 
     duplicate_course_names: dict[str, list[SelectedCourse]] = {}
     for course in selected_courses:

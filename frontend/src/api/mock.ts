@@ -127,6 +127,7 @@ export function mockParsePreferences(text: string, courses: Course[] = []): Pref
   const soft = /neu duoc|uu tien/.test(t)
   const strength = soft ? 'soft' : 'hard'
   const weight = soft ? 3 : null
+  const issues: PreferenceIssue[] = []
   const mentionedCourses = courses.filter(
     (course) =>
       t.includes(normalize(course.course_code)) ||
@@ -135,14 +136,38 @@ export function mockParsePreferences(text: string, courses: Course[] = []): Pref
 
   for (const m of t.matchAll(/(uu tien nghi|khong hoc|tranh|nghi)\s*(?:vao\s*)?(?:thu\s*([2-7])|(chu nhat))/g)) {
     const day: Weekday = m[3] ? 'SUNDAY' : DAY_BY_NUM[m[2]]
-    if (m[1] === 'khong hoc') c.hard_days_off.push(day)
+    const precedingText = t.slice(Math.max(0, m.index - 24), m.index)
+    const softDay =
+      m[1] === 'uu tien nghi' ||
+      /(neu duoc|neu co the|uu tien|mong|thich)\s+(?:thi\s+)?$/.test(precedingText)
+    if (m[1] === 'khong hoc' || (m[1] === 'nghi' && !softDay)) c.hard_days_off.push(day)
     else c.soft_days_off.push({ day, weight: 3 })
   }
   const timeAvoid = (start: number, end: number) =>
     c.avoid_times.push({ target: { days: [], time_range: { unit: 'period', start, end } }, weight: 3 })
   if (/(tranh|khong hoc|han che)\s*(buoi\s*)?sang/.test(t)) timeAvoid(1, 6)
   if (/(tranh|khong hoc|han che)\s*(buoi\s*)?chieu/.test(t)) timeAvoid(7, 12)
-  for (const m of t.matchAll(/(tranh|khong hoc|han che)\s*tiet\s*(\d{1,2})/g)) timeAvoid(Number(m[2]), Number(m[2]))
+  const timetableUnits = new Set(
+    courses
+      .map((course) => course.time_unit)
+      .filter((unit): unit is 'period' | 'ca' => unit === 'period' || unit === 'ca'),
+  )
+  for (const m of t.matchAll(/(khong hoc|tranh|han che|khong thich)\s*(tiet|ca)\s*(\d{1,2})(?:\s*(?:den|-)\s*(\d{1,2})|[ ,]+\s*(\d{1,2}))?/g)) {
+    const unit: 'ca' | 'period' = m[2] === 'ca' ? 'ca' : 'period'
+    if (timetableUnits.size !== 1 || !timetableUnits.has(unit)) {
+      issues.push({
+        code: 'UNIT_MISMATCH',
+        message: 'Đơn vị thời gian trong yêu cầu phải khớp đơn vị thời khóa biểu.',
+        source_text: m[0],
+      })
+      continue
+    }
+    const start = Number(m[3])
+    const end = Number(m[4] ?? m[5] ?? m[3])
+    const target = { days: [], time_range: { unit, start, end } }
+    if (m[1] === 'khong hoc') c.hard_time_rules.push({ mode: 'avoid', target })
+    else c.avoid_times.push({ target, weight: 3 })
+  }
   if (/don|it ngay|tap trung/.test(t)) c.weights.compact_days = 3
   if (/trong|lien mach|lien tuc/.test(t)) c.weights.avoid_gaps = 3
 
@@ -224,6 +249,7 @@ export function mockParsePreferences(text: string, courses: Course[] = []): Pref
 
   const understood =
     c.hard_days_off.length +
+    c.hard_time_rules.length +
       c.soft_days_off.length +
       c.avoid_times.length +
       c.lecturer_rules.length +
@@ -234,16 +260,16 @@ export function mockParsePreferences(text: string, courses: Course[] = []): Pref
       c.weights.compact_days +
       c.weights.avoid_gaps >
     0
-  const issues: PreferenceIssue[] = understood
-    ? []
-    : [
+  if (!understood && issues.length === 0) {
+    issues.push(
         {
           code: 'UNSUPPORTED',
           message:
             'Chưa hiểu yêu cầu này. (Bản mô phỏng chỉ nhận các câu như "không học thứ 7", "tránh buổi sáng", "học dồn vào ít ngày".)',
           source_text: text,
         },
-      ]
+      )
+  }
   return { status: issues.length ? 'needs_clarification' : 'ok', constraints: c, issues }
 }
 

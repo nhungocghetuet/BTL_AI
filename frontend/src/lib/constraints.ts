@@ -279,33 +279,10 @@ export function dataUnit(courses: Course[]): DataUnit {
   return courses.find((c) => c.time_unit)?.time_unit === 'period' ? 'period' : 'ca'
 }
 
-const uniqueBy = <T,>(xs: T[]): T[] => {
-  const seen = new Set<string>()
-  return xs.filter((x) => {
-    const k = JSON.stringify(x)
-    if (seen.has(k)) return false
-    seen.add(k)
-    return true
-  })
-}
-
-/** Gộp hai bộ ràng buộc (bỏ trùng), dùng khi kết hợp yêu cầu gõ chữ với yêu cầu chọn tay. */
+/** Dùng kết quả phân tích mới; giữ trọng số do hai thanh trượt điều khiển. */
 export function mergeConstraints(a: OptimizerConstraints, b: OptimizerConstraints): OptimizerConstraints {
   return {
-    hard_days_off: [...new Set([...a.hard_days_off, ...b.hard_days_off])],
-    hard_time_rules: uniqueBy([...a.hard_time_rules, ...b.hard_time_rules]),
-    soft_days_off: uniqueBy([...a.soft_days_off, ...b.soft_days_off]),
-    avoid_times: uniqueBy([...a.avoid_times, ...b.avoid_times]),
-    per_course: uniqueBy([...a.per_course, ...b.per_course]),
-    lecturer_rules: uniqueBy([...a.lecturer_rules, ...b.lecturer_rules]),
-    days_count: b.days_count ?? a.days_count,
-    pin_sections: uniqueBy([...a.pin_sections, ...b.pin_sections]),
-    day_relations: uniqueBy([...a.day_relations, ...b.day_relations]),
-    per_course_lecturer: uniqueBy([...a.per_course_lecturer, ...b.per_course_lecturer]),
-    fixed_sections: uniqueBy([...a.fixed_sections, ...b.fixed_sections]),
-    study_days: b.study_days ?? a.study_days,
-    daily_load: b.daily_load ?? a.daily_load,
-    course_day_relations: uniqueBy([...a.course_day_relations, ...b.course_day_relations]),
+    ...b,
     weights: {
       compact_days: Math.max(a.weights.compact_days, b.weights.compact_days),
       avoid_gaps: Math.max(a.weights.avoid_gaps, b.weights.avoid_gaps),

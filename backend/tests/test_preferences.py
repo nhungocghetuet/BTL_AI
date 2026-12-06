@@ -85,7 +85,16 @@ class PreferenceAPITests(unittest.TestCase):
         ]
         response = self.client.post(
             "/api/parse-preferences",
-            json={"text": "Không học tiết 1"},
+            json={
+                "text": "Không học tiết 1",
+                "selected_courses": [
+                    {
+                        "course_id": "CS101",
+                        "course_name": "Lập trình",
+                        "time_unit": "period",
+                    }
+                ],
+            },
         )
 
         self.assertEqual(response.status_code, 200)
@@ -94,6 +103,185 @@ class PreferenceAPITests(unittest.TestCase):
             body["constraints"]["hard_time_rules"][0]["mode"], "avoid"
         )
         self.assertEqual(body["constraints"]["avoid_times"], [])
+
+    def test_text_day_off_and_time_avoidance_rules(self) -> None:
+        cases = [
+            (
+                "Nghỉ thứ 7",
+                None,
+                {"hard_days_off": ["SATURDAY"]},
+                "hard_days_off",
+                ["SATURDAY"],
+            ),
+            (
+                "Nếu được thì nghỉ thứ 2",
+                None,
+                {"soft_days_off": [{"day": "MONDAY", "weight": 3}]},
+                "soft_days_off",
+                [{"day": "MONDAY", "weight": 3}],
+            ),
+            (
+                "Tránh tiết 1",
+                "period",
+                {
+                    "avoid_times": [
+                        {
+                            "target": {
+                                "days": [],
+                                "time_range": {
+                                    "unit": "period",
+                                    "start": 1,
+                                    "end": 1,
+                                },
+                            },
+                            "weight": 3,
+                        }
+                    ]
+                },
+                "avoid_times",
+                [
+                    {
+                        "target": {
+                            "days": [],
+                            "time_range": {
+                                "unit": "period",
+                                "start": 1,
+                                "end": 1,
+                            },
+                        },
+                        "weight": 3,
+                    }
+                ],
+            ),
+            (
+                "Không học tiết 16 17",
+                "period",
+                {
+                    "hard_time_rules": [
+                        {
+                            "mode": "avoid",
+                            "target": {
+                                "days": [],
+                                "time_range": {
+                                    "unit": "period",
+                                    "start": 16,
+                                    "end": 17,
+                                },
+                            },
+                        }
+                    ]
+                },
+                "hard_time_rules",
+                [
+                    {
+                        "mode": "avoid",
+                        "target": {
+                            "days": [],
+                            "time_range": {
+                                "unit": "period",
+                                "start": 16,
+                                "end": 17,
+                            },
+                        },
+                    }
+                ],
+            ),
+            (
+                "Tránh ca 1",
+                "ca",
+                {
+                    "avoid_times": [
+                        {
+                            "target": {
+                                "days": [],
+                                "time_range": {
+                                    "unit": "ca",
+                                    "start": 1,
+                                    "end": 1,
+                                },
+                            },
+                            "weight": 3,
+                        }
+                    ]
+                },
+                "avoid_times",
+                [
+                    {
+                        "target": {
+                            "days": [],
+                            "time_range": {
+                                "unit": "ca",
+                                "start": 1,
+                                "end": 1,
+                            },
+                        },
+                        "weight": 3,
+                    }
+                ],
+            ),
+        ]
+
+        for text, unit, constraints, field, expected in cases:
+            with self.subTest(text=text):
+                self.set_response_constraints(constraints)
+                selected_courses = []
+                if unit is not None:
+                    selected_courses = [
+                        {
+                            "course_id": "CS101",
+                            "course_name": "Lập trình",
+                            "time_unit": unit,
+                        }
+                    ]
+                response = self.client.post(
+                    "/api/parse-preferences",
+                    json={"text": text, "selected_courses": selected_courses},
+                )
+
+                self.assertEqual(response.status_code, 200)
+                body = response.json()
+                self.assertEqual(body["status"], "ok")
+                self.assertEqual(body["constraints"][field], expected)
+                self.assertEqual(body["issues"], [])
+                self.assertIn(text, self.fake_llm.system_prompt)
+
+    def test_time_rule_with_mismatched_unit_is_removed_and_reported(self) -> None:
+        self.set_response_constraints(
+            {
+                "avoid_times": [
+                    {
+                        "target": {
+                            "days": [],
+                            "time_range": {
+                                "unit": "ca",
+                                "start": 1,
+                                "end": 1,
+                            },
+                        },
+                        "weight": 3,
+                    }
+                ]
+            }
+        )
+        response = self.client.post(
+            "/api/parse-preferences",
+            json={
+                "text": "Tránh ca 1",
+                "selected_courses": [
+                    {
+                        "course_id": "CS101",
+                        "course_name": "Lập trình",
+                        "time_unit": "period",
+                    }
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "needs_clarification")
+        self.assertEqual(body["constraints"]["avoid_times"], [])
+        self.assertIn("UNIT_MISMATCH", {issue["code"] for issue in body["issues"]})
 
     def test_course_rule_is_kept_for_multiple_weekly_meetings(self) -> None:
         self.fake_llm.response["constraints"]["per_course"] = [
@@ -120,6 +308,7 @@ class PreferenceAPITests(unittest.TestCase):
                         "course_id": "CS101",
                         "course_name": "Lập trình",
                         "weekly_meeting_count": 2,
+                        "time_unit": "period",
                     }
                 ],
             },
@@ -159,6 +348,7 @@ class PreferenceAPITests(unittest.TestCase):
                         "course_id": "CS101",
                         "course_name": "Lập trình",
                         "weekly_meeting_count": 1,
+                        "time_unit": "period",
                     }
                 ],
             },

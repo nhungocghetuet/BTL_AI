@@ -76,6 +76,12 @@ Section IDs belong only to their containing course. If metadata needed to resolv
 a reference is missing, omit that rule and add the corresponding issue.
 - Few-shot mappings (IDs and names in angle brackets are placeholders to resolve \
 from the supplied selected_courses; never return the placeholder literally):
+  * "Nghỉ thứ 7" -> hard_days_off=["SATURDAY"].
+  * "Nếu được thì nghỉ thứ 2" -> soft_days_off=[{"day":"MONDAY","weight":3}].
+  * "Tránh tiết 1" -> avoid_times with unit="period", start=end=1, weight=3.
+  * "Không học tiết 16 17" -> hard_time_rules with mode="avoid" and an inclusive \
+time_range unit="period", start=16, end=17.
+  * "Tránh ca 1" -> avoid_times with unit="ca", start=end=1, weight=3.
   * "Giải tích tránh thầy Nam" -> lecturer_rules: course_id=<Giải tích ID>, \
 lecturer=<stored name from lecturers>, mode="avoid", strength="hard", no weight.
   * "Nếu được thì học thầy Hùng" -> lecturer_rules: course_id=<uniquely named \
@@ -100,6 +106,9 @@ constraints, add an issue with the original relevant text, and set status to \
 specific room when that is not represented in the schema.
 - Weights for soft preferences default to 3 when the student gives no intensity; \
 map explicit low/medium/high emphasis to 1/3/5.
+- Before returning a time-based rule, compare its unit with selected_courses[].time_unit. \
+If the timetable unit is absent, mixed, or different, omit that rule and add a \
+UNIT_MISMATCH issue. Do not silently convert ca to tiết or vice versa.
 
 The supplied JSON Schema is authoritative. Do not include markdown or extra keys.
 """
