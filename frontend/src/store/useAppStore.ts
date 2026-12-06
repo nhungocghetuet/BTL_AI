@@ -31,7 +31,6 @@ interface State {
   setUpload: (fileId: string) => void
   setCourses: (c: Course[]) => void
   toggleCourse: (code: string) => void
-  selectAll: (all: boolean) => void
   setParsed: (r: PreferenceParseResult) => void
   setConstraints: (c: OptimizerConstraints) => void
   setResult: (r: OptimizeResponse) => void
@@ -62,12 +61,11 @@ export const useApp = create<State>()(
 
       setUpload: (fileId) => set({ fileId }),
       setCourses: (courses) =>
-        set({ courses, selected: courses.map((c) => c.course_code), ...CLEAN_RESULT }),
+        set({ courses, selected: [], ...CLEAN_RESULT }),
       toggleCourse: (code) =>
         set((s) => ({
           selected: s.selected.includes(code) ? s.selected.filter((c) => c !== code) : [...s.selected, code],
         })),
-      selectAll: (all) => set((s) => ({ selected: all ? s.courses.map((c) => c.course_code) : [] })),
 
       setParsed: (r) => set({ constraints: r.constraints, parseStatus: r.status, issues: r.issues }),
       setConstraints: (constraints) => set({ constraints }),

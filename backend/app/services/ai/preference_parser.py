@@ -71,6 +71,116 @@ def _normalized_course_name(value: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", value).split()).casefold()
 
 
+_WEEKDAY_PATTERN = re.compile(
+    r"\b(?:thu\s*([2-7]|hai|ba|tu|nam|sau|bay)|chu\s*nhat|cn)\b"
+)
+_WEEKDAY_NUMBERS = {
+    "2": "MONDAY",
+    "hai": "MONDAY",
+    "3": "TUESDAY",
+    "ba": "TUESDAY",
+    "4": "WEDNESDAY",
+    "tu": "WEDNESDAY",
+    "5": "THURSDAY",
+    "nam": "THURSDAY",
+    "6": "FRIDAY",
+    "sau": "FRIDAY",
+    "7": "SATURDAY",
+    "bay": "SATURDAY",
+}
+
+
+def _explicit_weekdays(text: str) -> list[str]:
+    normalized = normalized_lecturer_name(text)
+    days = []
+    for match in _WEEKDAY_PATTERN.finditer(normalized):
+        token = match.group(1)
+        day = (
+            _WEEKDAY_NUMBERS[token]
+            if token is not None
+            else "SUNDAY"
+        )
+        if day not in days:
+            days.append(day)
+    return days
+
+
+def _request_clauses(text: str) -> list[str]:
+    return [
+        normalized_lecturer_name(clause)
+        for clause in re.split(r"[,;.!?\n]+", text)
+        if clause.strip()
+    ]
+
+
+def _reconcile_explicit_weekdays(
+    text: str,
+    selected_courses: list[SelectedCourse],
+    raw_result: dict,
+) -> dict:
+    """Prefer literal weekday mentions in the request over a shifted LLM weekday."""
+    result = copy.deepcopy(raw_result)
+    constraints = result.get("constraints")
+    if not isinstance(constraints, dict):
+        return result
+
+    clauses = _request_clauses(text)
+    hard_day_offs: list[str] = []
+    soft_day_offs: list[str] = []
+    for clause in clauses:
+        days = _explicit_weekdays(clause)
+        if not days or re.search(r"\b(?:ca|tiet|period)\b", clause):
+            continue
+        if re.search(r"\bkhong hoc\b", clause):
+            hard_day_offs.extend(days)
+        elif re.search(r"\b(?:uu tien|neu duoc|tranh|han che|khong muon)\b", clause):
+            soft_day_offs.extend(days)
+        elif re.search(r"\bnghi\b", clause):
+            hard_day_offs.extend(days)
+
+    if hard_day_offs:
+        constraints["hard_days_off"] = list(dict.fromkeys(hard_day_offs))
+    if soft_day_offs:
+        existing_soft_rules = constraints.get("soft_days_off", [])
+        weights = [
+            rule.get("weight", 3)
+            for rule in existing_soft_rules
+            if isinstance(rule, dict)
+        ]
+        constraints["soft_days_off"] = [
+            {
+                "day": day,
+                "weight": weights[index] if index < len(weights) else 3,
+            }
+            for index, day in enumerate(dict.fromkeys(soft_day_offs))
+        ]
+
+    course_clauses: dict[str, list[list[str]]] = {}
+    for course in selected_courses:
+        normalized_names = [
+            normalized_lecturer_name(course.course_name),
+            normalized_lecturer_name(course.course_id),
+        ]
+        matching = [
+            _explicit_weekdays(clause)
+            for clause in clauses
+            if any(name and name in clause for name in normalized_names)
+            and _explicit_weekdays(clause)
+        ]
+        if len(matching) == 1:
+            course_clauses[course.course_id] = matching
+
+    for rule in constraints.get("per_course", []):
+        if not isinstance(rule, dict):
+            continue
+        matching = course_clauses.get(rule.get("course_id"))
+        target = rule.get("target")
+        if matching and isinstance(target, dict):
+            target["days"] = matching[0]
+
+    return result
+
+
 def _sanitize_constraint_invariants(raw_result: dict) -> dict:
     result = copy.deepcopy(raw_result)
     constraints = result.get("constraints")
@@ -185,6 +295,7 @@ async def parse_preferences(
         system_prompt=SYSTEM_PROMPT,
         user_prompt=user_prompt,
     )
+    raw_result = _reconcile_explicit_weekdays(text, selected_courses, raw_result)
 
     try:
         result = PreferenceParseResult.model_validate(

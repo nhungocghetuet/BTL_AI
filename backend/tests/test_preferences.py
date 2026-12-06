@@ -69,6 +69,76 @@ class PreferenceAPITests(unittest.TestCase):
         )
         self.assertIn("Nghỉ thứ 3", self.fake_llm.user_prompt)
 
+    def test_prompt_supplies_literal_vietnamese_weekday_mapping(self) -> None:
+        response = self.client.post(
+            "/api/parse-preferences",
+            json={"text": "Không học thứ 2"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        prompt = json.loads(self.fake_llm.user_prompt)
+        self.assertEqual(prompt["weekday_mapping"]["thứ 2"], "MONDAY")
+        self.assertEqual(prompt["weekday_mapping"]["thứ 3"], "TUESDAY")
+        self.assertIn(
+            '"Không học thứ 2" -> hard_days_off=["MONDAY"]',
+            self.fake_llm.system_prompt,
+        )
+
+    def test_explicit_day_off_uses_day_named_in_request_not_shifted_llm_day(self) -> None:
+        self.set_response_constraints(
+            {"hard_days_off": ["TUESDAY", "SATURDAY"]}
+        )
+        response = self.client.post(
+            "/api/parse-preferences",
+            json={"text": "Không học thứ 2 và thứ 7"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["constraints"]["hard_days_off"],
+            ["MONDAY", "SATURDAY"],
+        )
+
+    def test_course_time_rule_uses_day_from_its_own_clause(self) -> None:
+        self.set_response_constraints(
+            {
+                "per_course": [
+                    {
+                        "course_id": "CS101",
+                        "mode": "prefer",
+                        "strength": "hard",
+                        "target": {
+                            "days": ["WEDNESDAY"],
+                            "time_range": {
+                                "unit": "ca",
+                                "start": 2,
+                                "end": 2,
+                            },
+                        },
+                    }
+                ]
+            }
+        )
+        response = self.client.post(
+            "/api/parse-preferences",
+            json={
+                "text": "Môn Cơ sở dữ liệu học vào ca 2 thứ 3",
+                "selected_courses": [
+                    {
+                        "course_id": "CS101",
+                        "course_name": "Cơ sở dữ liệu",
+                        "time_unit": "ca",
+                    }
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["constraints"]["per_course"][0]["target"]["days"],
+            ["TUESDAY"],
+        )
+
     def test_hard_period_prohibition_uses_hard_time_rule(self) -> None:
         self.fake_llm.response["constraints"]["hard_time_rules"] = [
             {

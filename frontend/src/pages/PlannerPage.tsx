@@ -28,7 +28,6 @@ export default function PlannerPage() {
   const loading = useApp((s) => s.loading)
   const optimizeError = useApp((s) => s.optimizeError)
   const toggleCourse = useApp((s) => s.toggleCourse)
-  const selectAll = useApp((s) => s.selectAll)
   const setResult = useApp((s) => s.setResult)
   const setActiveIdx = useApp((s) => s.setActiveIdx)
   const setLoading = useApp((s) => s.setLoading)
@@ -43,16 +42,16 @@ export default function PlannerPage() {
   const filtered = q
     ? courses.filter((c) => norm(c.course_name).includes(q) || norm(c.course_code).includes(q))
     : courses
+  const selectedCodes = new Set(selected)
+  const orderedCourses = [...filtered].sort(
+    (a, b) => Number(selectedCodes.has(b.course_code)) - Number(selectedCodes.has(a.course_code)),
+  )
 
-  // Khi đang tìm kiếm thì "Chọn tất cả / Bỏ chọn" chỉ tác động lên các môn đang hiển thị
-  const setFiltered = (on: boolean) => {
-    if (!q) {
-      selectAll(on)
-      return
-    }
-    filtered.forEach((c) => {
-      if (selected.includes(c.course_code) !== on) toggleCourse(c.course_code)
-    })
+  const clearFiltered = () => {
+    const codesToClear = new Set(filtered.map((c) => c.course_code))
+    selected
+      .filter((code) => codesToClear.has(code))
+      .forEach((code) => toggleCourse(code))
   }
   const run = async () => {
     setLoading(true)
@@ -93,11 +92,8 @@ export default function PlannerPage() {
             <h2 className="font-semibold text-wedding">
               Môn học ({selected.length}/{courses.length})
             </h2>
-            <div className="flex gap-1.5">
-              <button type="button" onClick={() => setFiltered(true)} className="btn btn-sm">
-                {q ? 'Chọn kết quả' : 'Chọn tất cả'}
-              </button>
-              <button type="button" onClick={() => setFiltered(false)} className="btn btn-sm">
+            <div>
+              <button type="button" onClick={clearFiltered} className="btn btn-sm">
                 {q ? 'Bỏ kết quả' : 'Bỏ chọn'}
               </button>
             </div>
@@ -138,7 +134,7 @@ export default function PlannerPage() {
               {filtered.length === 0 && (
                 <li className="p-3 text-center text-sm text-ink/60">Không tìm thấy môn nào.</li>
               )}
-              {filtered.map((c) => (
+              {orderedCourses.map((c) => (
                 <li key={c.course_code}>
                   <label className="row-hover flex cursor-pointer items-start gap-2 rounded-md p-2 text-sm">
                     <input

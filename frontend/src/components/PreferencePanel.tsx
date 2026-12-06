@@ -57,12 +57,12 @@ export default function PreferencePanel() {
         />
       </div>
 
-      <PreferenceBuilder />
-
       <button type="button" onClick={analyze} disabled={!text.trim() || busy} className="btn w-full">
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}
         Phân tích yêu cầu
       </button>
+
+      <PreferenceBuilder />
 
       {error && <p className="rounded-lg border border-red-300 bg-red-50 p-2 text-sm text-red-700">{error}</p>}
 
