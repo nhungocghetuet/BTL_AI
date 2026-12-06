@@ -202,7 +202,7 @@ export async function optimize(
     timetable: toBackendTimetable(courses, course_ids),
     course_ids,
     constraints,
-    top_k: 3,
+    top_k: 5,
   }
   const res = await api.post<BackendOptimizeResponse>(`${PREFIX}/optimize`, body)
   return fromBackendOptimize(res.data)

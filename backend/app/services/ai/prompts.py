@@ -30,7 +30,9 @@ thì nghỉ thứ 3" is soft, while "nghỉ thứ 3" without mitigation is hard.
 per_course with strength=hard. Map soft wishes to the corresponding soft fields \
 with weights 1-5. Map hard global time requirements/prohibitions to hard_time_rules \
 using mode="prefer" or mode="avoid"; map soft time avoidance to avoid_times.
-- Use weekday enum names MONDAY through SUNDAY.
+- Use the supplied weekday_mapping exactly. Vietnamese weekday numbers are literal: \
+"thứ 2" maps to MONDAY, not TUESDAY; never increment or shift a weekday number. \
+Keep each weekday attached to the same request or course clause where it appears.
 - Time ranges are inclusive. Use unit="ca" only when the student said ca; use \
 unit="period" only when they said tiết. If the unit is unclear or inconsistent, \
 add a UNIT_MISMATCH or AMBIGUOUS issue instead of guessing.
@@ -76,6 +78,10 @@ Section IDs belong only to their containing course. If metadata needed to resolv
 a reference is missing, omit that rule and add the corresponding issue.
 - Few-shot mappings (IDs and names in angle brackets are placeholders to resolve \
 from the supplied selected_courses; never return the placeholder literally):
+  * "Không học thứ 2" -> hard_days_off=["MONDAY"].
+  * "Không học thứ 2 và thứ 7" -> hard_days_off=["MONDAY","SATURDAY"].
+  * "Môn <Cơ sở dữ liệu> học vào ca 2 thứ 3" -> per_course for that exact course, \
+target days=["TUESDAY"] and time_range unit="ca", start=end=2, with strength=hard.
   * "Nghỉ thứ 7" -> hard_days_off=["SATURDAY"].
   * "Nếu được thì nghỉ thứ 2" -> soft_days_off=[{"day":"MONDAY","weight":3}].
   * "Tránh tiết 1" -> avoid_times with unit="period", start=end=1, weight=3.
@@ -109,6 +115,9 @@ map explicit low/medium/high emphasis to 1/3/5.
 - Before returning a time-based rule, compare its unit with selected_courses[].time_unit. \
 If the timetable unit is absent, mixed, or different, omit that rule and add a \
 UNIT_MISMATCH issue. Do not silently convert ca to tiết or vice versa.
+- Before returning, cross-check every weekday against both the supplied \
+weekday_mapping and the exact clause in student_request. Do not attach a day \
+from one clause to another course or requirement.
 
 The supplied JSON Schema is authoritative. Do not include markdown or extra keys.
 """
@@ -121,6 +130,16 @@ def build_user_prompt(
 ) -> str:
     payload = {
         "student_request": text,
+        "weekday_mapping": {
+            "thứ 2": "MONDAY",
+            "thứ 3": "TUESDAY",
+            "thứ 4": "WEDNESDAY",
+            "thứ 5": "THURSDAY",
+            "thứ 6": "FRIDAY",
+            "thứ 7": "SATURDAY",
+            "chủ nhật": "SUNDAY",
+            "CN": "SUNDAY",
+        },
         "selected_courses": courses,
         "output_schema": output_schema,
     }

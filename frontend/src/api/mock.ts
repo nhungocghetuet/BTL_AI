@@ -36,7 +36,7 @@ export const mockUpload: UploadResponse = {
   ],
 }
 
-// 5 môn x 2 lớp, thiết kế để cả 3 phương án mẫu đều không trùng lịch
+// 5 môn x 2 lớp, thiết kế để các phương án mẫu không trùng lịch
 export const mockCourses: Course[] = [
   {
     course_code: 'INT1001',
@@ -280,11 +280,13 @@ export function mockOptimize(selected: string[], courses: Course[]): OptimizeRes
   const options: TimetableOption[] = []
   if (chosen.length === 0) return { options, stats: { solve_ms: 0, status: 'MOCK', num_vars: 0 } }
 
-  for (let k = 0; k < 3; k++) {
-    const picks = chosen.map((course, i) => ({
-      course,
-      cls: course.classes[(k === 2 ? i : k) % course.classes.length],
-    }))
+  for (let k = 0; k < 5; k++) {
+    let combinationIndex = k
+    const picks = chosen.map((course) => {
+      const classIndex = combinationIndex % course.classes.length
+      combinationIndex = Math.floor(combinationIndex / course.classes.length)
+      return { course, cls: course.classes[classIndex] }
+    })
     const key = picks.map((p) => p.cls.class_code).join('|')
     if (seen.has(key)) continue
     seen.add(key)
