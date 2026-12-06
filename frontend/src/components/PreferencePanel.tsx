@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, Loader2, Sparkles, X } from 'lucide-react'
 import { parsePreferences } from '../api/client'
-import { buildChips, dataUnit, ISSUE_LABEL, mergeConstraints } from '../lib/constraints'
+import { buildChips, ISSUE_LABEL } from '../lib/constraints'
 import PreferenceBuilder from './PreferenceBuilder'
 import { getErrorMessage } from '../lib/errors'
 import { useApp } from '../store/useAppStore'
@@ -28,16 +28,8 @@ export default function PreferencePanel() {
     try {
       // Chỉ gửi các môn đã chọn để prompt nhỏ, tránh lỗi 413
       const chosen = courses.filter((c) => selected.includes(c.course_code))
-            // Dữ liệu chia theo ca: đổi "sáng/chiều" thành ca cụ thể để AI không bị mơ hồ
-      // (giả định: ca 1-2 là buổi sáng, ca 3-4 là buổi chiều; sửa nếu khác)
-      const prepared =
-        dataUnit(courses) === 'ca'
-          ? value
-              .replace(/(buổi\s+)?sáng/gi, 'ca 1 đến ca 2')
-              .replace(/(buổi\s+)?chiều/gi, 'ca 3 đến ca 4')
-          : value
-      const r = await parsePreferences(prepared, chosen)
-      setParsed({ ...r, constraints: mergeConstraints(constraints, r.constraints) })
+      const r = await parsePreferences(value, chosen)
+      setParsed(r)
     } catch (e) {
       setError(getErrorMessage(e, 'Không phân tích được yêu cầu. Vui lòng thử lại.'))
     } finally {
@@ -60,7 +52,7 @@ export default function PreferencePanel() {
           }}
           rows={4}
           maxLength={2000}
-          placeholder="Ví dụ: Mình muốn nghỉ thứ 7, không học ca 1, Giải tích 1 chỉ học buổi sáng..."
+          placeholder="Ví dụ: Mình muốn nghỉ thứ 7, không học ca 1, ưu tiên học Giải tích 1 vào thứ 2..."
           className="block w-full resize-none rounded-xl bg-transparent px-3 py-2.5 text-sm text-ink outline-none placeholder:text-ink/50"
         />
       </div>

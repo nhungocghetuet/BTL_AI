@@ -66,6 +66,10 @@ export type IssueCode =
   | 'UNIT_MISMATCH'
   | 'OUT_OF_RANGE'
   | 'UNKNOWN_COURSE'
+  | 'UNKNOWN_SECTION'
+  | 'UNKNOWN_LECTURER'
+  | 'MISSING_LECTURER_DATA'
+  | 'MISSING_SCHEDULE_DATA'
 
 export interface TimeRange {
   unit: TimeUnit
@@ -95,6 +99,65 @@ export interface CourseTimeRule {
   target: TimeTarget
   weight: number | null // soft: 1..5, hard: null
 }
+export type CountOperator = 'exactly' | 'at_most' | 'at_least'
+export type DayRelation = 'share_day' | 'different_days'
+export interface CourseLecturerRule {
+  course_id: string
+  lecturer: string
+  mode: PreferenceMode
+  strength: ConstraintStrength
+  weight: number | null
+}
+export interface LecturerRule {
+  course_id: string
+  lecturer: string
+  mode: PreferenceMode
+  strength: ConstraintStrength
+  weight: number | null
+}
+export interface FixedSectionRule {
+  course_id: string
+  section_id: string
+  strength: ConstraintStrength
+  weight: number | null
+}
+export interface PinSectionRule {
+  course_id: string
+  section_id: string
+}
+export interface StudyDaysRule {
+  count: number
+  operator: CountOperator
+  strength: ConstraintStrength
+  weight: number | null
+}
+export interface DaysCountRule {
+  min_days: number | null
+  max_days: number | null
+  strength: ConstraintStrength
+  weight: number | null
+}
+export interface DailyLoadLimit {
+  unit: TimeUnit
+  min_per_day: number | null
+  max_per_day: number | null
+  strength: ConstraintStrength
+  weight: number | null
+}
+export type DayRelationMode = 'same_day' | 'different_day'
+export interface DayRelationsRule {
+  courses: string[]
+  relation: DayRelationMode
+  strength: ConstraintStrength
+  weight: number | null
+}
+export interface CourseDayRelationRule {
+  course_a_id: string
+  course_b_id: string
+  relation: DayRelation
+  strength: ConstraintStrength
+  weight: number | null
+}
 export interface ObjectiveWeights {
   compact_days: number // 0..5
   avoid_gaps: number // 0..5
@@ -105,6 +168,15 @@ export interface OptimizerConstraints {
   soft_days_off: WeightedDayOff[]
   avoid_times: WeightedTimeAvoidance[]
   per_course: CourseTimeRule[]
+  lecturer_rules: LecturerRule[]
+  days_count: DaysCountRule | null
+  pin_sections: PinSectionRule[]
+  day_relations: DayRelationsRule[]
+  per_course_lecturer: CourseLecturerRule[]
+  fixed_sections: FixedSectionRule[]
+  study_days: StudyDaysRule | null
+  daily_load: DailyLoadLimit | null
+  course_day_relations: CourseDayRelationRule[]
   weights: ObjectiveWeights
 }
 export interface PreferenceIssue {

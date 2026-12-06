@@ -50,6 +50,13 @@ class PreferenceAPITests(unittest.TestCase):
         app.dependency_overrides.clear()
         self.client.close()
 
+    def set_response_constraints(self, constraints: dict) -> None:
+        self.fake_llm.response = {
+            "status": "ok",
+            "constraints": constraints,
+            "issues": [],
+        }
+
     def test_parse_preferences_returns_validated_constraints(self) -> None:
         response = self.client.post(
             "/api/parse-preferences",
@@ -162,6 +169,244 @@ class PreferenceAPITests(unittest.TestCase):
         self.assertEqual(body["status"], "ok")
         self.assertEqual(
             body["constraints"]["per_course"][0]["course_id"], "CS101"
+        )
+
+    def test_new_rules_validate_and_include_optional_section_metadata(self) -> None:
+        self.set_response_constraints(
+            {
+                "lecturer_rules": [
+                    {
+                        "course_id": "CS101",
+                        "lecturer": "Nguyen Van Nam",
+                        "mode": "avoid",
+                        "strength": "hard",
+                    }
+                ],
+                "pin_sections": [
+                    {"course_id": "CS101", "section_id": "CS101.2"}
+                ],
+            }
+        )
+        response = self.client.post(
+            "/api/parse-preferences",
+            json={
+                "text": "Tránh thầy Nam và giữ nguyên lớp CS101.2",
+                "selected_courses": [
+                    {
+                        "course_id": "CS101",
+                        "course_name": "Giải tích",
+                        "sections": [
+                            {
+                                "section_id": "CS101.2",
+                                "lecturer": "Nguyễn Văn Nam",
+                            },
+                            {
+                                "section_id": "CS101.3",
+                                "lecturer": "Trần Minh",
+                            },
+                        ],
+                    }
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(
+            body["constraints"]["lecturer_rules"][0]["course_id"], "CS101"
+        )
+        self.assertEqual(
+            body["constraints"]["pin_sections"][0]["section_id"], "CS101.2"
+        )
+        prompt = json.loads(self.fake_llm.user_prompt)
+        self.assertEqual(
+            prompt["selected_courses"][0]["section_ids"],
+            ["CS101.2"],
+        )
+        self.assertEqual(
+            prompt["selected_courses"][0]["lecturers"],
+            ["Nguyễn Văn Nam"],
+        )
+        self.assertNotIn("confirmed_days", self.fake_llm.user_prompt)
+        self.assertNotIn("schedule_complete", self.fake_llm.user_prompt)
+
+    def test_soft_new_rules_and_daily_unit_are_preserved(self) -> None:
+        self.set_response_constraints(
+            {
+                "lecturer_rules": [
+                    {
+                        "course_id": "*",
+                        "lecturer": "Nguyen Van Nam",
+                        "mode": "prefer",
+                        "strength": "soft",
+                        "weight": 4,
+                    }
+                ],
+                "days_count": {
+                    "min_days": 3,
+                    "max_days": 3,
+                    "strength": "soft",
+                    "weight": 2,
+                },
+                "daily_load": {
+                    "unit": "period",
+                    "min_per_day": 3,
+                    "strength": "soft",
+                    "weight": 3,
+                },
+                "day_relations": [
+                    {
+                        "courses": ["CS101", "MATH201"],
+                        "relation": "same_day",
+                        "strength": "soft",
+                        "weight": 5,
+                    }
+                ],
+            }
+        )
+        response = self.client.post(
+            "/api/parse-preferences",
+            json={
+                "text": "Nếu được học thầy Nam ở mọi môn, học đúng 3 ngày và ít nhất 3 tiết mỗi ngày",
+                "selected_courses": [
+                    {
+                        "course_id": "CS101",
+                        "course_name": "Giải tích",
+                        "time_unit": "period",
+                        "sections": [
+                            {
+                                "section_id": "CS101.1",
+                                "lecturer": "Nguyễn Văn Nam",
+                            }
+                        ],
+                    },
+                    {
+                        "course_id": "MATH201",
+                        "course_name": "Đại số",
+                        "time_unit": "period",
+                        "sections": [
+                            {
+                                "section_id": "MATH201.1",
+                                "lecturer": "Trần Minh",
+                            }
+                        ],
+                    },
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(
+            body["constraints"]["lecturer_rules"][0]["course_id"], "*"
+        )
+        self.assertEqual(body["constraints"]["lecturer_rules"][0]["weight"], 4)
+        self.assertEqual(body["constraints"]["days_count"]["min_days"], 3)
+        self.assertEqual(body["constraints"]["days_count"]["max_days"], 3)
+        self.assertEqual(body["constraints"]["daily_load"]["unit"], "period")
+        self.assertEqual(body["constraints"]["day_relations"][0]["relation"], "same_day")
+
+    def test_invalid_new_rules_are_removed_and_reported(self) -> None:
+        self.set_response_constraints(
+            {
+                "lecturer_rules": [
+                    {
+                        "course_id": "MISSING",
+                        "lecturer": "Dr. Nam",
+                        "mode": "prefer",
+                        "strength": "hard",
+                    },
+                    {
+                        "course_id": "CS101",
+                        "lecturer": "Dr. Unknown",
+                        "mode": "avoid",
+                        "strength": "hard",
+                    },
+                    {
+                        "course_id": "CS101",
+                        "lecturer": "Nguyen Van Nam",
+                        "mode": "prefer",
+                        "strength": "hard",
+                    },
+                ],
+                "days_count": {
+                    "min_days": 4,
+                    "max_days": 2,
+                    "strength": "hard",
+                },
+                "pin_sections": [
+                    {"course_id": "CS101", "section_id": "WRONG-COURSE-CLASS"}
+                ],
+                "day_relations": [
+                    {
+                        "courses": ["CS101", "CS101"],
+                        "relation": "same_day",
+                        "strength": "hard",
+                    },
+                    {
+                        "courses": ["CS101", "MISSING"],
+                        "relation": "different_day",
+                        "strength": "hard",
+                    },
+                    {
+                        "courses": ["CS101", "MATH201"],
+                        "relation": "same_day",
+                        "strength": "hard",
+                    },
+                ],
+            }
+        )
+        response = self.client.post(
+            "/api/parse-preferences",
+            json={
+                "text": "Ưu tiên thầy Nam, học ít ngày và các môn học chung ngày",
+                "selected_courses": [
+                    {
+                        "course_id": "CS101",
+                        "course_name": "Giải tích",
+                        "sections": [
+                            {
+                                "section_id": "CS101.1",
+                                "lecturer": "Nguyễn Văn Nam",
+                            },
+                            {
+                                "section_id": "CS101.2",
+                                "lecturer": "Nguyen Van Nam",
+                            },
+                        ],
+                    },
+                    {
+                        "course_id": "MATH201",
+                        "course_name": "Đại số",
+                    },
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "needs_clarification")
+        self.assertEqual(
+            [rule["lecturer"] for rule in body["constraints"]["lecturer_rules"]],
+            ["Nguyen Van Nam"],
+        )
+        self.assertIsNone(body["constraints"]["days_count"])
+        self.assertEqual(body["constraints"]["pin_sections"], [])
+        self.assertEqual(
+            [rule["courses"] for rule in body["constraints"]["day_relations"]],
+            [["CS101", "MATH201"]],
+        )
+        codes = {issue["code"] for issue in body["issues"]}
+        self.assertTrue(
+            {
+                "UNKNOWN_COURSE",
+                "UNKNOWN_LECTURER",
+                "AMBIGUOUS",
+                "OUT_OF_RANGE",
+                "UNKNOWN_SECTION",
+            }.issubset(codes)
         )
 
     def test_blank_text_is_rejected(self) -> None:
