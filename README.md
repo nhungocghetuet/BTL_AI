@@ -13,9 +13,8 @@
 
 - **Tải và đọc file TKB** (XLS, XLSX, CSV, tối đa 10MB): tự nhận dòng tiêu đề, gợi ý ánh xạ cột, cho phép chỉnh tay.
 - **Chuẩn hóa dữ liệu:** quy đổi ca/tiết/giờ, ghép lớp lý thuyết với nhóm thực hành, bỏ dòng "Hủy" và buổi học thay thế từ giữa kỳ.
-- **Nhập yêu cầu theo hai cách:**
+- **Nhập yêu cầu theo cách:**
   - Gõ câu tiếng Việt, mô hình ngôn ngữ (LLM) chuyển thành ràng buộc.
-  - Chọn bằng nút: ngày nghỉ (ưu tiên hoặc bắt buộc), ca/tiết muốn tránh, mức dồn lịch, mức hạn chế ca trống.
 - **Tối ưu bằng toán học:** mô hình CP-SAT (Google OR-Tools) chọn mỗi môn một lớp, tránh trùng giờ, trả về Top-K phương án.
 - **Giao diện trực quan:** lưới thời khóa biểu theo ca hoặc tiết, hiển thị lý do chọn và thông số hiệu năng giải.
 
