@@ -1,6 +1,6 @@
 # TKB-AI: Xếp thời khóa biểu thông minh bằng AI
 
-Ứng dụng web giúp sinh viên tải file thời khóa biểu học kỳ của trường, nhập yêu cầu bằng tiếng Việt tự nhiên hoặc bằng nút bấm (ngày muốn nghỉ, ca muốn tránh, mức độ dồn lịch...), rồi nhận về các phương án thời khóa biểu tối ưu cùng lời giải thích.
+Ứng dụng web giúp sinh viên tải file thời khóa biểu học kỳ của trường, nhập yêu cầu bằng tiếng Việt tự nhiên, rồi nhận về các phương án thời khóa biểu tối ưu cùng lời giải thích.
 
 ## Demo
 
